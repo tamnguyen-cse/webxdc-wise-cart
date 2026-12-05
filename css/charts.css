@@ -1,0 +1,37 @@
+.svg-wrap {
+  background: var(--card);
+  border-radius: var(--rl);
+  box-shadow: var(--shadow-card);
+  padding: 16px 18px;
+  overflow-x: auto;
+  margin-bottom: 14px;
+}
+/* chart marks take theme colours; CSS overrides the SVG presentation attributes */
+.svg-wrap line {
+  stroke: var(--border-strong);
+}
+.svg-wrap text {
+  fill: var(--faint);
+}
+.svg-wrap polyline {
+  stroke: var(--acc);
+}
+.svg-wrap circle,
+.svg-wrap rect {
+  fill: var(--acc);
+}
+.svg-wrap h3 {
+  font-size: 13px;
+  font-weight: 720;
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  color: var(--faint);
+  margin-bottom: 10px;
+}
+/* inside a card the chart shouldn't draw a second border */
+.card .svg-wrap {
+  box-shadow: none;
+  padding: 0;
+  margin-bottom: 0;
+  border-radius: 0;
+}

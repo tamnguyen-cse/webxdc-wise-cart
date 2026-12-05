@@ -1,0 +1,351 @@
+/* ---------- Wise Cart: currency menu, hints in view headings ---------- */
+.cur-btn,
+.menu .cur-sym {
+  font-size: 14px;
+  font-weight: 600;
+}
+.menu .cur-sym {
+  flex: none;
+  width: 16px;
+  text-align: center;
+}
+.menu button {
+  white-space: nowrap;
+}
+.view-h .hint {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* Wise Cart — editable tables, derived cells, phone-safe tables.
+   Appended to the Prism base: a table that cannot fit scrolls inside .tbl-wrap instead of
+   stretching the page, and cells the app computes (€/unit, "where") are muted, never
+   editable. */
+.tbl-wrap {
+  overflow-x: auto;
+}
+.tbl-wrap table {
+  min-width: 620px; /* columns stay readable; the wrapper scrolls on a narrow window */
+}
+/* basket lines (product · amount · use · €/unit · worth · packs · packs cost · store · ✕) need
+   more room before they wrap; 780px fits the wide dialog's content box (960 − 2 × 72 padding) */
+.tbl-wrap table.pt-basket {
+  min-width: 780px;
+}
+.pt-basket td:first-child select {
+  min-width: 150px;
+}
+.ptable th {
+  white-space: nowrap;
+}
+/* pack = amount + unit in one cell, so a table keeps a column for the things that matter */
+td.nu {
+  white-space: nowrap;
+}
+td.nu input[type="number"] {
+  width: 62px;
+}
+td.nu select {
+  width: auto;
+  max-width: 96px;
+}
+td.nu .hint {
+  margin-left: 4px;
+}
+/* a pill sitting next to a button in the same cell */
+td .btn + .pill {
+  margin-left: 6px;
+}
+.ptable th.num,
+.ptable td.num,
+.ptable td.num input {
+  text-align: right;
+}
+/* computed cells: readable, clearly not part of the form */
+.ro {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ptable td.ro {
+  font-variant-numeric: tabular-nums;
+}
+.ptable input[readonly] {
+  background: transparent;
+  box-shadow: none;
+}
+.dim {
+  color: var(--faint);
+}
+kbd {
+  font: inherit;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: var(--rs);
+  background: var(--hover);
+  box-shadow: inset 0 -1px 0 var(--border-strong), inset 0 0 0 1px var(--border);
+}
+
+/* ---- Log tab: day-grouped ledger rows ---- */
+.day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 18px 0 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.day-head:first-child {
+  margin-top: 4px;
+}
+.day-head.total {
+  margin-top: 20px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+#sec-log .rowcard {
+  margin-bottom: 8px;
+}
+#sec-log .row-name {
+  font-weight: 500;
+}
+
+/* ---- Stats tab: horizontal breakdown bars ---- */
+.bars {
+  display: grid;
+  gap: 7px;
+  margin-top: 6px;
+}
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.bar-lbl {
+  flex: 0 0 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.bar {
+  flex: 1;
+  height: 10px;
+  border-radius: var(--rs);
+  background: var(--hover);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--rs);
+  background: var(--acc);
+}
+.bar-row b {
+  flex: 0 0 auto;
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bar-row .hint {
+  flex: 0 0 auto;
+}
+@media (max-width: 560px) {
+  .bar-lbl {
+    flex-basis: 96px;
+  }
+}
+/* values in a property row read at the same size, "Empty" included */
+.prop-v .hint {
+  font-size: inherit;
+}
+/* the variation name is the column that matters; give it room before the others */
+.pt-var th:first-child {
+  width: 24%;
+}
+.pt-var td:nth-child(2) input {
+  min-width: 96px;
+}
+.pt-var td select {
+  min-width: 104px;
+}
+/* price rows (date · store · variation · [version] · pack · paid · €/unit · note · ✕): fixed
+   widths for the short columns so variation and note get the rest of the 816 px page peek */
+.ptable.pt-price {
+  table-layout: fixed;
+  min-width: 720px;
+}
+.pt-price th:nth-child(1) {
+  width: 128px;
+}
+.pt-price th:nth-child(2) {
+  width: 116px;
+}
+.pt-price.pt-ver th:nth-child(4) {
+  width: 104px;
+}
+/* with a Version column there are nine; the table scrolls in its wrapper rather than
+   squeezing variation and note to a few letters */
+.ptable.pt-price.pt-ver {
+  min-width: 920px;
+}
+.pt-price.pt-ver th:nth-child(3) {
+  width: 160px;
+}
+.pt-price th:nth-last-child(5) {
+  width: 120px;
+}
+.pt-price th:nth-last-child(4) {
+  width: 88px;
+}
+.pt-price th.num:nth-last-child(3) {
+  width: 96px;
+}
+.pt-price th:last-child {
+  width: 44px; /* the 40px Prism icon button + 2px padding each side */
+}
+.pt-price td input,
+.pt-price td select {
+  min-width: 0;
+}
+.pt-price td:nth-child(1) input {
+  padding-inline: 4px;
+  font-size: 13px;
+}
+.pt-price td.nu input[type="number"] {
+  width: 48px;
+}
+.pt-price td.nu select {
+  max-width: 76px;
+}
+/* "Use" and its "cheapest"/"pinned" pill stay on one line */
+.pt-var td:nth-child(7) {
+  white-space: nowrap;
+}
+.pt-price td:last-child {
+  padding-inline: 2px;
+}
+/* the datalist arrow on a text field: a quiet hint, and in a table only on hover/focus */
+input::-webkit-calendar-picker-indicator {
+  opacity: 0.4;
+}
+.ptable input:not(:hover, :focus)::-webkit-calendar-picker-indicator {
+  opacity: 0;
+}
+
+/* lists in a view (variations, prices, versions, basket lines): cooking-lab's ingredient
+   list — the thing, a muted detail, its figure right-aligned */
+.vlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vlist li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 3px 2px;
+  line-height: 1.6;
+}
+.vlist .vl-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vlist .vl-amt {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.vlist .pill {
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+/* editors: the "+ Add …" under a table is a ghost text action, like "+ New ingredient" */
+.btn.add-row {
+  margin-top: 4px;
+}
+.sub-h {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 18px 0 6px;
+  padding: 3px 2px;
+}
+.pt-var td:first-child input {
+  min-width: 150px;
+}
+/* a notes block is followed by cards in the editors; keep them from touching */
+.modal textarea.blk-text {
+  margin-bottom: 14px;
+}
+/* phone: 16 px fields need wider date and store cells; the table scrolls in its wrapper */
+@media (max-width: 760px) {
+  .pt-price th:nth-child(1) {
+    width: 150px;
+  }
+  .pt-price th:nth-child(2) {
+    width: 132px;
+  }
+  .ptable.pt-price {
+    min-width: 820px;
+  }
+  .ptable.pt-price.pt-ver {
+    min-width: 980px;
+  }
+  /* Log rows sit outside .grid, so they need the phone-size ✕ of the gallery cards */
+  #sec-log .rowcard .row-del {
+    width: 32px;
+    height: 32px;
+  }
+}
+/* the cheapest variation / store: a green star, not a pill */
+.sym-cheap {
+  color: var(--good);
+  font-size: 13px;
+  margin-left: 4px;
+  cursor: default;
+}
+/* price rows: the pack reads "10 pc ▾" as one value, left-aligned under its header; Paid
+   carries its € like every other money figure and its digits end where the header ends */
+.pt-price td.pack {
+  white-space: nowrap;
+}
+.pt-price td.pack input.pp-pack {
+  width: 44px;
+  text-align: right;
+  padding-inline: 4px;
+}
+.pt-price td.pack select.pp-unit {
+  width: auto;
+  padding-left: 4px;
+}
+.pt-price td.paid {
+  white-space: nowrap;
+}
+.pt-price td.paid .cur {
+  color: var(--muted);
+}
+.pt-price td.paid,
+.pt-price td.paid input.pp-price {
+  text-align: left;
+}
+.pt-price td.paid input.pp-price {
+  width: 56px;
+  padding-inline: 2px 0;
+}
+/* a variation's unit sits next to its pack, caret close to the text */
+.pt-var td select.pv-unit {
+  width: auto;
+  min-width: 0;
+}
+/* no spinner arrows in table cells: they eat the width and push the digits off the header */
+.ptable input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.ptable input[type="number"]::-webkit-inner-spin-button,
+.ptable input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
