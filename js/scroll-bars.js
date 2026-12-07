@@ -45,7 +45,9 @@ function bindBarScroll() {
     () => {
       const doc = document.documentElement;
       const max = doc.scrollHeight - window.innerHeight;
-      lastWinY = stepBarScroll($(".hdr"), window.scrollY, max, lastWinY);
+      const hdr = $(".hdr");
+      lastWinY = stepBarScroll(hdr, window.scrollY, max, lastWinY);
+      $(".tabs")?.classList.toggle("bar-compact", !!hdr?.classList.contains("bar-hide"));
     },
     { passive: true },
   );

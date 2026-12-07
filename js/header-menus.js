@@ -1,7 +1,7 @@
 /* ============ HEADER MENUS ============
-   The theme and the currency are popovers of the same shape: a button, a menu of
-   menuitemradio choices, the current one ticked. Only one is open at a time. */
-const MENUS = ["theme", "cur"];
+   Header popover menus: a button, a menu of menuitemradio choices, the current one ticked.
+   Only one is open at a time. */
+const MENUS = ["cur"];
 const menuItems = (name) => [...document.querySelectorAll("#" + name + "-menu [role=menuitemradio]")];
 const openMenuName = () => MENUS.find((m) => !$("#" + m + "-menu").hidden) || "";
 function toggleMenu(name, open) {

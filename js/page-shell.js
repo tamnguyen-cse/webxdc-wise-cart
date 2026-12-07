@@ -166,7 +166,7 @@ function pageSummary() {
     const range = (RANGES.find((r) => r[0] === String(ui.range || "30")) || RANGES[0])[1];
     return range + " · " + plural(n, "purchase");
   }
-  return "Category colours, currency, data on this device, about";
+  return "Theme, categories, currency, data on this device, about";
 }
 /* The active tab's toolbar sits in the tab bar: inline when it fits, wrapped below when not. */
 function setTools(html) {
@@ -179,6 +179,7 @@ function render() {
   if (ui.tab !== shownTab) {
     shownTab = ui.tab;
     $(".hdr")?.classList.remove("bar-hide");
+    $(".tabs")?.classList.remove("bar-compact");
     lastWinY = Math.max(0, window.scrollY);
   }
   const title = PAGES[ui.tab] || PAGES.products;
@@ -191,10 +192,10 @@ function render() {
   $("#page-icon").className = "page-icon tag-" + (PAGE_TINT[ui.tab] || "gray");
   $("#page-title").textContent = title;
   $("#page-sub").textContent = pageSummary();
-  $("#crumb-page").textContent = title;
   document
     .querySelectorAll(".tab")
     .forEach((b) => b.classList.toggle("on", b.dataset.t === ui.tab));
+  placeTabIndicator();
   document
     .querySelectorAll(".sec")
     .forEach((s) => s.classList.toggle("on", s.id === "sec-" + ui.tab));
@@ -263,6 +264,7 @@ function mountModal(root, html, same, barHide) {
   }
 }
 function renderModal() {
+  syncBackButton();
   const root = modalRoot();
   const key = modalKey();
   const same = key && key === shownModal;

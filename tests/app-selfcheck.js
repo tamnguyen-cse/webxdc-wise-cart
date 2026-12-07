@@ -66,6 +66,7 @@ function mkEl(tag) {
     getAttribute() { return null; },
     hasAttribute() { return false; },
     appendChild(c) { this.children.push(c); return c; },
+    prepend(...c) { this.children.unshift(...c); },
     insertBefore(c) { this.children.push(c); return c; },
     replaceChildren(...c) { this.children = c; this.childNodes = c; },
     replaceWith() {},
@@ -115,6 +116,8 @@ const ctx = {
   document: documentStub,
   Element: ElementStub,
   MutationObserver: class { constructor(cb) { this.cb = cb; } observe() {} },
+  ResizeObserver: class { constructor(cb) { this.cb = cb; } observe() {} },
+  requestAnimationFrame: (cb) => setTimeout(cb, 0),
   localStorage: localStorageStub,
   location: { reload() { ctx.__reloaded = true; } },
   scrollTo() {},
@@ -1347,6 +1350,45 @@ closeModal();
   eq(mBody.scrollTop, 0, "mountModal resets scrollTop when switching modals");
   ok(!mBar.classList.contains("bar-hide"), "…and clears bar-hide when switching modals");
   document.createElement = origCreate;
+}
+
+/* Settings Appearance theme control + Snaptic title bar & Back button (2026-12-04..2026-12-07.7) */
+{
+  const sHtml = appearanceHtml();
+  ok(sHtml.includes('data-theme-choice="os"') && sHtml.includes('data-theme-choice="light"') && sHtml.includes('data-theme-choice="dark"'),
+    "appearanceHtml renders OS / Light / Dark segmented buttons");
+  chooseTheme("dark");
+  eq(document.documentElement.dataset.theme, "dark", "chooseTheme('dark') sets data-theme");
+  eq(localStorage.getItem(THEME_KEY), "dark", "…and persists THEME_KEY");
+  chooseTheme("os");
+  eq(document.documentElement.dataset.theme, undefined, "chooseTheme('os') clears data-theme");
+  eq(localStorage.getItem(THEME_KEY), null, "…and removes THEME_KEY");
+
+  const backLog = [];
+  window.webxdc = {
+    setTitleBar: async () => ({ style: "minimal", applied: true }),
+    setBackButton: async (v) => { backLog.push(v); return { style: "minimal", applied: true }; },
+  };
+  await bindTitleBar();
+  ok(document.documentElement.classList.contains("glass-bar"), "bindTitleBar sets html.glass-bar when applied");
+  ui.tab = "baskets";
+  render();
+  backLog.length = 0;
+  openSettings();
+  eq(ui.tab, "settings", "openSettings switches to settings");
+  eq(backLog, [true], "…and shows Back button");
+  await goBack();
+  eq(ui.tab, "baskets", "goBack returns to tab before Settings");
+  eq(backLog, [true, false], "…and hides Back button");
+  openHelp();
+  eq(backLog, [true, false, true], "opening a dialog shows Back button");
+  await goBack();
+  eq(modalOpen(), false, "goBack closes the open dialog");
+  eq(backLog, [true, false, true, false], "…and hides Back button");
+  delete window.webxdc;
+  document.documentElement.classList.remove("glass-bar");
+  ui.tab = "products";
+  render();
 }
 
 /* Erase everything clears all APP_KEYS and reloads */

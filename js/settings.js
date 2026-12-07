@@ -56,10 +56,36 @@ function catCardHtml() {
     "</div>"
   );
 }
+function appearanceHtml() {
+  const cur = currentTheme();
+  const btns = THEME_CHOICES.map(
+    ([id, label, svg]) =>
+      '<button type="button" class="seg-btn' +
+      (id === cur ? " on" : "") +
+      '" data-theme-choice="' +
+      id +
+      '" aria-pressed="' +
+      (id === cur) +
+      '">' +
+      svg +
+      "<span>" +
+      label +
+      "</span></button>",
+  ).join("");
+  return (
+    '<div class="stat-t set-group">Appearance</div><div class="card set-list">' +
+    '<div class="set-row theme-row">' +
+    setIcon("theme") +
+    '<span class="set-tx"><b>Theme</b><span>Follow system, light, or dark.</span></span>' +
+    '<div class="seg" role="group" aria-label="Theme">' +
+    btns +
+    "</div></div></div>"
+  );
+}
 function syncSettingsMeta() {
   const count = $("#sec-settings .opt-count");
   if (count) count.textContent = String(state.settings.categories.length);
-  const sub = $("#sec-settings .set-list .set-row:first-child .set-tx span");
+  const sub = $("#sec-settings .data-list .set-row:first-child .set-tx span");
   if (sub) sub.innerHTML = storageLine();
 }
 function reindexCatRows() {
@@ -73,7 +99,7 @@ function reindexCatRows() {
 }
 function renderSettings() {
   $("#sec-settings").innerHTML =
-    catCardHtml() + currencyCardHtml() + dataListHtml() + aboutListHtml();
+    appearanceHtml() + catCardHtml() + currencyCardHtml() + dataListHtml() + aboutListHtml();
 }
 function setCatColour(i, colour) {
   const t = state.settings.categories[i];
@@ -136,9 +162,16 @@ function addCat(name) {
     inp.focus({ preventScroll: true });
   }
 }
+let tabBeforeSettings = "products";
 function openSettings() {
   if (modalOpen()) return; // a dialog is modal: the page stays put until it closes
+  if (ui.tab !== "settings") tabBeforeSettings = ui.tab;
   ui.tab = "settings";
+  render();
+}
+function closeSettings() {
+  if (modalOpen() || ui.tab !== "settings") return;
+  ui.tab = tabBeforeSettings;
   render();
 }
 
@@ -181,6 +214,8 @@ const APP_KEYS = () => [LS, COLS_KEY, THEME_KEY, CUR_KEY, FX_KEY];
    which is what browsers count against the quota. */
 const STORAGE_QUOTA = 5 * 1024 * 1024;
 const SET_ICONS = {
+  theme:
+    '<circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none" />',
   saved:
     '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" />',
   backup:
@@ -272,7 +307,7 @@ function storageLine() {
 }
 function dataListHtml() {
   return (
-    '<div class="stat-t set-group">Data</div><div class="card set-list">' +
+    '<div class="stat-t set-group">Data</div><div class="card set-list data-list">' +
     setRow({ icon: "saved", title: "Safely saved on this device", sub: storageLine() }) +
     setRow({
       id: "dt-backup",
@@ -414,10 +449,12 @@ function bindSettings() {
   };
   sec.addEventListener("click", (e) => {
     const el = e.target;
+    const th = el.closest("[data-theme-choice]");
     const sw = el.closest("[data-cat-colour]");
     const del = el.closest("[data-cat-del]");
     const row = el.closest("button.set-row");
-    if (sw) setCatColour(+sw.dataset.catI, sw.dataset.catColour);
+    if (th) chooseTheme(th.dataset.themeChoice);
+    else if (sw) setCatColour(+sw.dataset.catI, sw.dataset.catColour);
     else if (del) removeCat(+del.dataset.catDel);
     else if (el.closest("#dt-fx-refresh")) refreshFx(true);
     else if (row && actions[row.id]) actions[row.id](); // inside the click: pickers need it

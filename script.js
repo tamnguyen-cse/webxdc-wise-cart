@@ -1,6 +1,6 @@
 /* ============================================================
    Wise Cart — app logic
-   Template: sync-app-style 2026-11-26 (upgrades: the skill's references/changelog.md)
+   Template: sync-app-style 2026-12-07.7 (upgrades: the skill's references/changelog.md)
    Data model (localStorage key LS in js/helpers.js, seeded from data/seed.js):
      products   : [{ id, name, category, unit, amount, notes, link, best, updated, archived? }]
      variations : [{ id, product, name, brand, pack, unit, notes }]
@@ -52,10 +52,10 @@ function init() {
   bindCalendars();
   bindModal();
   bindMenus();
-  bindTheme();
   bindCur();
   bindKeyboardReset();
   bindBarScroll();
+  bindTitleBar();
   bindSwipe();
   bindViewSwipe();
   render();
