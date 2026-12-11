@@ -1,6 +1,6 @@
 # Wise Cart
 
-A [webxdc](https://webxdc.org) mini app for comparing grocery unit prices across stores, estimating shopping baskets, and tracking daily spending.
+A [webxdc](https://webxdc.org) mini app for comparing grocery unit prices across stores, estimating shopping baskets, and tracking daily spending, built with React, Vite, Tailwind CSS v4, and [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass).
 
 ## Features
 
@@ -11,15 +11,16 @@ A [webxdc](https://webxdc.org) mini app for comparing grocery unit prices across
 
 ## Data
 
-All data is stored locally on your device in `localStorage` (`wise-cart-v1`). Use **Settings → Make a backup / Restore a backup** to export or import JSON backups.
+All data is stored locally on your device in `localStorage` (`wise-cart-v1`). Starting seed data is loaded from `data/seed.js` on a fresh install. Use **Settings → Make a backup / Restore a backup** to export or import JSON backups.
 
-## Build
+## Development & Build
 
 ```bash
-./build.sh
+pnpm install
+pnpm dev         # local dev server
+pnpm check       # typecheck, lint, format:check, vitest
+pnpm xdc         # production build + pack wise-cart.xdc
 ```
-
-This creates `wise-cart.xdc` containing the runtime files.
 
 ## License
 
