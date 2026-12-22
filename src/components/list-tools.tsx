@@ -1,15 +1,21 @@
 import type { ReactNode } from "react";
 
-import { FilterIcon, PlusIcon, SearchIcon } from "@/components/icons";
-import { GlassButton } from "@/components/liquid-glass";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
 import {
-  GlassMenu,
+  BackMenu,
+  FilterIcon,
+  GlassButton,
+  GlassInput,
   GlassMenuContent,
   GlassMenuTrigger,
-} from "@/components/liquid-glass/glass-menu";
+  PlusIcon,
+  SearchIcon,
+  TINTED_FILL,
+} from "@/ui";
 
-/** A list's 48 px toolbar row inside the hero: search, filter menu, and New action. */
+/**
+ * A list's 48 px toolbar row inside the band: clear search, filled options menu (so its list
+ * never shows the page through its rows), and optional clear + action (omitted on Archive).
+ */
 export function ListTools({
   query,
   onQuery,
@@ -42,10 +48,11 @@ export function ListTools({
         className="min-w-0 flex-1"
       />
       {filters && (
-        <GlassMenu>
+        <BackMenu>
           <GlassMenuTrigger
             aria-label={filtered ? "Filters (active)" : "Filters"}
-            className="w-12 px-0"
+            data-glass-fill=""
+            className={`w-12 !px-0 ${TINTED_FILL}`}
           >
             <span className="relative">
               <FilterIcon />
@@ -57,7 +64,7 @@ export function ListTools({
           <GlassMenuContent align="end" className="min-w-56">
             {filters}
           </GlassMenuContent>
-        </GlassMenu>
+        </BackMenu>
       )}
       {onNew && (
         <GlassButton

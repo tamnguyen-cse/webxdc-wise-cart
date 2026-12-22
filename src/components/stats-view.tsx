@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 
-import { Hero, Stat } from "@/components/hero";
 import { type DayEntry, HistoryCalendar } from "@/components/history-calendar";
-import { GlassCard, GlassTabs } from "@/components/liquid-glass";
+import { StatsIcon } from "@/components/icons";
 import { Hint, Panel, Pill, SectionTitle } from "@/components/ui";
 import { money } from "@/lib/currency";
 import { catColour, productById } from "@/lib/model";
@@ -18,6 +17,17 @@ import {
   spanDays,
 } from "@/lib/stats";
 import { dateOr, plural } from "@/lib/units";
+import { GlassTabs, TAB_HIGHLIGHT, TabHero } from "@/ui";
+
+/** Open on the narrowest range that holds the latest logged purchase so Stats opens on data. */
+function defaultRangeFor(latest: string): RangeKey {
+  if (!latest) return "30";
+  for (const r of RANGES) {
+    const from = rangeFrom(r.value);
+    if (!from || latest >= from) return r.value;
+  }
+  return "all";
+}
 
 function CategoryBars({
   rows,
@@ -105,7 +115,14 @@ function BarPanel({
 }
 
 export function StatsView({ ctx }: { ctx: AppCtx }) {
-  const [range, setRange] = useState<RangeKey>("30");
+  const latestDate = useMemo(() => {
+    const dates = ctx.data.entries
+      .map((x) => dateOr(x.date))
+      .filter(Boolean)
+      .toSorted();
+    return dates[dates.length - 1] ?? "";
+  }, [ctx.data.entries]);
+  const [range, setRange] = useState<RangeKey>(() => defaultRangeFor(latestDate));
 
   const from = useMemo(() => rangeFrom(range), [range]);
   const list = useMemo(
@@ -146,27 +163,34 @@ export function StatsView({ ctx }: { ctx: AppCtx }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <Hero tone="emerald">
-        <GlassCard className="mx-auto w-full max-w-sm p-4">
-          <p className="mb-2 text-xs font-semibold tracking-wide uppercase opacity-70">
-            {from ? `Since ${from}` : "All time"} · {plural(list.length, "purchase")}
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat value={money(total, ctx.curPick, ctx.fx)} label="total spent" />
-            <Stat
-              value={days ? money(total / days, ctx.curPick, ctx.fx) : "—"}
-              label="per logged day"
-            />
-            <Stat value={days ? plural(days, "day") : "0 days"} label="logged span" />
-            <Stat
-              value={byCat[0]?.label ?? "—"}
-              label={
-                byCat[0] ? `top · ${money(byCat[0].amount, ctx.curPick, ctx.fx)}` : "top category"
-              }
-            />
-          </div>
-        </GlassCard>
-
+      <TabHero
+        tone="emerald"
+        icon={<StatsIcon />}
+        title="Stats"
+        summary={
+          ctx.data.entries.length
+            ? `${plural(ctx.data.entries.length, "purchase")} logged`
+            : "Nothing logged yet"
+        }
+        kicker={from ? `Since ${from}` : "All time"}
+        stats={[
+          {
+            value: list.length ? money(total, ctx.curPick, ctx.fx) : "—",
+            label: "total spent",
+          },
+          {
+            value: days ? money(total / days, ctx.curPick, ctx.fx) : "—",
+            label: "per logged day",
+          },
+          { value: days ? plural(days, "day") : "—", label: "logged span" },
+          {
+            value: byCat[0]?.label ?? "—",
+            label: byCat[0]
+              ? `top · ${money(byCat[0].amount, ctx.curPick, ctx.fx)}`
+              : "top category",
+          },
+        ]}
+      >
         <div className="flex justify-center">
           <GlassTabs
             aria-label="Stats range"
@@ -174,16 +198,18 @@ export function StatsView({ ctx }: { ctx: AppCtx }) {
             value={range}
             onValueChange={(v) => setRange(v as RangeKey)}
             options={RANGES}
-            className="bg-white/85 shadow-xs backdrop-blur-md dark:bg-neutral-950/70"
+            highlightClassName={TAB_HIGHLIGHT}
+            className="!bg-white/75 shadow-xs backdrop-blur-md dark:!bg-neutral-900/75"
           />
         </div>
-      </Hero>
+      </TabHero>
 
       {list.length === 0 ? (
         <Panel>
           <Hint>
-            Nothing logged in this range yet. Record purchases on the Log tab to see category,
-            store, product, and monthly breakdowns here.
+            {latestDate
+              ? `Nothing logged in this range — latest purchase was on ${latestDate}. Pick a wider range to inspect it.`
+              : "Nothing logged yet. Record purchases on the Log tab to see category, store, product, and monthly breakdowns here."}
           </Hint>
         </Panel>
       ) : (

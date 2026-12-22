@@ -1,9 +1,9 @@
 import { CUR_KEY, FX_KEY } from "@/lib/currency";
-import { THEME_KEY } from "@/lib/theme";
 import { dateOr, normUnit, numOrEmpty, today, uid, type Unit } from "@/lib/units";
 
 export const STORAGE_KEY = "wise-cart-v1";
 export const COLS_KEY = "wise-cart-cols";
+export const THEME_KEY = "wise-cart-theme";
 export const APP_KEYS = [STORAGE_KEY, COLS_KEY, THEME_KEY, CUR_KEY, FX_KEY] as const;
 
 export const COLOURS = [

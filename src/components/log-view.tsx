@@ -1,16 +1,7 @@
 import { useMemo, useState } from "react";
 
-import { Hero, Stat } from "@/components/hero";
-import { GlassCard } from "@/components/liquid-glass";
-import {
-  GlassMenuItem,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
-  GlassMenuSeparator,
-  GlassMenuSub,
-  GlassMenuSubContent,
-  GlassMenuSubTrigger,
-} from "@/components/liquid-glass/glass-menu";
+import { runDeleteEntry } from "@/components/entry-sheet";
+import { LogIcon } from "@/components/icons";
 import { ListTools } from "@/components/list-tools";
 import { Hint, Pager, Panel, Pill } from "@/components/ui";
 import { money } from "@/lib/currency";
@@ -26,21 +17,42 @@ import {
 import type { AppCtx } from "@/lib/nav";
 import { dayLabel, entryTotal, rangeFrom } from "@/lib/stats";
 import { dateOr, plural, toNum } from "@/lib/units";
+import {
+  CloseIcon,
+  GlassMenuItem,
+  GlassMenuRadioGroup,
+  GlassMenuRadioItem,
+  GlassMenuSeparator,
+  GlassMenuSub,
+  GlassMenuSubContent,
+  GlassMenuSubTrigger,
+  TabHero,
+} from "@/ui";
 
 const PAGE_SIZE = 20;
 
-function EntryRow({ e, ctx, onOpen }: { e: Entry; ctx: AppCtx; onOpen: () => void }) {
+function EntryRow({
+  e,
+  ctx,
+  onOpen,
+  onDelete,
+}: {
+  e: Entry;
+  ctx: AppCtx;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
   const name = entryName(ctx.data, e);
   const prod = productById(ctx.data, e.product);
   const qty = toNum(e.qty);
   const hasPills = !!(e.category || (prod && name !== prod.name));
 
   return (
-    <li>
+    <li className="group relative">
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full flex-col gap-1 rounded-2xl bg-white px-4 py-3 text-left shadow-sm transition-colors hover:bg-neutral-50 dark:bg-neutral-900 dark:hover:bg-neutral-800/80"
+        className="flex w-full flex-col gap-1 rounded-2xl bg-white px-4 py-3 pr-12 text-left shadow-sm transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900 dark:hover:bg-neutral-800/80"
       >
         <span className="flex w-full items-baseline justify-between gap-3">
           <span className="min-w-0 truncate font-medium">
@@ -64,6 +76,15 @@ function EntryRow({ e, ctx, onOpen }: { e: Entry; ctx: AppCtx; onOpen: () => voi
             {[e.store, e.notes].filter(Boolean).join(" · ")}
           </span>
         )}
+      </button>
+      <button
+        type="button"
+        aria-label={`Delete ${name}`}
+        title="Delete"
+        onClick={onDelete}
+        className="absolute top-2 right-2 grid size-8 place-items-center rounded-full text-neutral-400 opacity-100 hover:bg-black/5 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:opacity-100 [&_svg]:size-4"
+      >
+        <CloseIcon />
       </button>
     </li>
   );
@@ -193,23 +214,31 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
       </>
     ) : undefined;
 
+  const allTimeTotal = useMemo(() => entryTotal(ctx.data.entries), [ctx.data.entries]);
+
   return (
     <div>
-      <Hero tone="sky">
-        <GlassCard className="mx-auto w-full max-w-sm p-4">
-          <p className="mb-2 text-xs font-semibold tracking-wide uppercase opacity-70">
-            {latestDate
-              ? `Latest ${latestDate} · ${plural(ctx.data.entries.length, "purchase")}`
-              : "Spending ledger"}
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat value={money(last30Total, ctx.curPick, ctx.fx)} label="last 30 days" />
-            <Stat
-              value={money(entryTotal(ctx.data.entries), ctx.curPick, ctx.fx)}
-              label="all time"
-            />
-          </div>
-        </GlassCard>
+      <TabHero
+        tone="blue"
+        icon={<LogIcon />}
+        title="Log"
+        summary={
+          ctx.data.entries.length
+            ? `${plural(ctx.data.entries.length, "purchase")}${latestDate ? ` · latest ${latestDate}` : ""}`
+            : "No purchases logged yet"
+        }
+        kicker="Spending"
+        stats={[
+          {
+            value: last30Total > 0 ? money(last30Total, ctx.curPick, ctx.fx) : "—",
+            label: "last 30 days",
+          },
+          {
+            value: allTimeTotal > 0 ? money(allTimeTotal, ctx.curPick, ctx.fx) : "—",
+            label: "all time",
+          },
+        ]}
+      >
         <ListTools
           query={query}
           onQuery={(v) => {
@@ -222,7 +251,7 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
           newLabel="Log purchase"
           onNew={() => ctx.go({ kind: "entry-edit", id: null })}
         />
-      </Hero>
+      </TabHero>
 
       {(query.trim() || hasFilters) && filtered.length > 0 && (
         <p className="mb-3 px-1 text-sm text-neutral-500">
@@ -263,6 +292,7 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
                     e={e}
                     ctx={ctx}
                     onOpen={() => ctx.go({ kind: "entry-edit", id: e.id })}
+                    onDelete={() => void runDeleteEntry(ctx, e.id)}
                   />
                 ))}
               </ul>

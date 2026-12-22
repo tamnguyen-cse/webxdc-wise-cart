@@ -7,20 +7,26 @@ import {
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
+  PANE_GLASS,
   createAlertDialogController,
-} from "@/components/liquid-glass/glass-dialog";
+  useBackScreen,
+} from "@/ui";
 
 /* Every question the app asks before something that cannot be taken back: one alert, asked
    from code. Never window.confirm, which shows nothing in Delta Chat on iOS. Answers are
    written Cancel first, the main action last; the footer orders and stacks them. */
 
-export type Answer = { value: string; label: string; main?: boolean };
+export type Answer = { value: string; label: string; main?: boolean; destructive?: boolean };
 type Question = { title: string; message: string; answers: Answer[]; notice?: boolean };
 
 const controller = createAlertDialogController();
 let waiting = 0;
 let question: Question = { title: "", message: "", answers: [] };
+let open = false;
 const listeners = new Set<() => void>();
+const tellListeners = () => {
+  for (const l of listeners) l();
+};
 let queue: Promise<unknown> = Promise.resolve();
 
 /**
@@ -37,9 +43,15 @@ export function choose(
   waiting++;
   const turn = queue.then(async () => {
     question = { title, message, answers, notice };
-    for (const l of listeners) l();
-    const { returnValue } = await controller.open();
-    return typeof returnValue === "string" ? returnValue : "";
+    open = true;
+    tellListeners();
+    try {
+      const { returnValue } = await controller.open();
+      return typeof returnValue === "string" ? returnValue : "";
+    } finally {
+      open = false;
+      tellListeners();
+    }
   });
   queue = turn.catch(() => undefined);
   return turn.finally(() => {
@@ -63,25 +75,20 @@ export async function tell(title: string, message = ""): Promise<void> {
  */
 export const asking = (): boolean => waiting > 0;
 
-/** Close an open question as Cancel would (used by the messenger's Back button). */
-export const cancelQuestion = (): boolean => {
-  if (!controller.isOpen()) return false;
-  controller.close();
-  return true;
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
 };
 
 export function AskHost() {
-  const q = useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => question,
-  );
+  const q = useSyncExternalStore(subscribe, () => question);
+  const isOpen = useSyncExternalStore(subscribe, () => open);
   const [ctl] = useState(() => controller);
+  // The messenger's Back answers Cancel, as Escape would (a synthetic Escape does not reach it).
+  useBackScreen(isOpen, () => controller.close());
   return (
     <GlassDialog alert controller={ctl}>
-      <GlassDialogContent tint={0.86} blur={18} dim={0.42}>
+      <GlassDialogContent {...PANE_GLASS}>
         <GlassDialogTitle>{q.title}</GlassDialogTitle>
         {q.message && (
           <GlassDialogDescription className="whitespace-pre-line">
@@ -91,7 +98,11 @@ export function AskHost() {
         <GlassDialogFooter>
           {!q.notice && <GlassDialogClose>Cancel</GlassDialogClose>}
           {q.answers.map((a) => (
-            <GlassDialogClose key={a.value} value={a.value} variant={a.main ? "solid" : "quiet"}>
+            <GlassDialogClose
+              key={a.value}
+              value={a.value}
+              variant={a.main ? "solid" : a.destructive ? "destructive" : "quiet"}
+            >
               {a.label}
             </GlassDialogClose>
           ))}
@@ -101,27 +112,25 @@ export function AskHost() {
   );
 }
 
-/**
- * Confirm deleting a record: active records may be archived instead (hidden from lists and new
- * pickers while preserving history); archived records are deleted permanently.
- */
+/** Before archiving a record: it leaves lists and pickers while preserving history. */
+export async function confirmArchive(label: string): Promise<boolean> {
+  return ask(
+    `Archive “${label}”?`,
+    "It leaves active lists and new pickers while keeping its history, and you can restore it any time.",
+    "Archive",
+  );
+}
+
+/** Before deleting a record permanently; `detail` says what else goes with it. */
 export async function confirmDelete(
   label: string,
-  archived: boolean,
+  archived = false,
   detail = "",
-): Promise<"delete" | "archive" | ""> {
+): Promise<boolean> {
   const more = detail ? `${detail} ` : "";
-  if (archived) {
-    const yes = await ask(`Delete “${label}” forever?`, `${more}You can’t undo this.`, "Delete");
-    return yes ? "delete" : "";
-  }
-  const pick = await choose(
-    `Delete “${label}”?`,
-    `${more}Archive it instead to hide it from lists and new use while keeping its history. Deleting can’t be undone.`,
-    [
-      { value: "archive", label: "Archive" },
-      { value: "delete", label: "Delete", main: true },
-    ],
+  return ask(
+    archived ? `Delete “${label}” forever?` : `Delete “${label}”?`,
+    `${more}You can’t undo this.`,
+    "Delete",
   );
-  return pick === "delete" || pick === "archive" ? pick : "";
 }

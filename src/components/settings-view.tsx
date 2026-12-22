@@ -1,23 +1,35 @@
 import { type ReactNode, useState } from "react";
 
 import { ask, tell } from "@/components/ask";
-import { BackupIcon, BoxIcon, ChevronIcon, HelpIcon, RestoreIcon } from "@/components/icons";
+import { BackupIcon, BoxIcon, HelpIcon, RestoreIcon } from "@/components/icons";
 import { APP_VERSION } from "@/components/info-sheets";
-import { GlassActionButton, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
+import { Hint, Panel, Pill, SectionTitle, SheetBody, fieldClass } from "@/components/ui";
+import { type CurCode, fxStatus } from "@/lib/currency";
+import { APP_KEYS, COLOURS, type Colour, THEME_KEY, isData, upgrade } from "@/lib/model";
+import type { AppCtx } from "@/lib/nav";
+import { plural, today } from "@/lib/units";
+import { pickJsonFile, shareFile } from "@/lib/webxdc";
 import {
+  BackIcon,
+  ChevronIcon,
+  GlassActionButton,
+  GlassButton,
   GlassDialog,
   GlassDialogClose,
   GlassDialogContent,
   GlassDialogFooter,
   GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
-import { Hint, Panel, Pill, SectionTitle, Segmented, SheetBody, fieldClass } from "@/components/ui";
-import { type CurCode, fxStatus } from "@/lib/currency";
-import { APP_KEYS, COLOURS, type Colour, isData, upgrade } from "@/lib/model";
-import type { AppCtx } from "@/lib/nav";
-import { THEME_CHOICES, type Theme, chooseTheme, currentTheme } from "@/lib/theme";
-import { plural, today } from "@/lib/units";
-import { pickJsonFile, shareFile } from "@/lib/webxdc";
+  GlassSlideToConfirm,
+  GlassTabs,
+  PANE_GLASS,
+  PANE_PLACE,
+  THEMES,
+  TINTED,
+  type Theme,
+  chooseTheme,
+  currentTheme,
+  useBackScreen,
+} from "@/ui";
 
 const STORAGE_QUOTA = 5 * 1024 * 1024;
 
@@ -82,6 +94,7 @@ function CategoryValueSheet({
   if (targetName && targetName !== last) setLast(targetName);
   const shown = targetName ?? last;
   const cat = shown ? ctx.data.settings.categories.find((x) => x.name === shown) : undefined;
+  useBackScreen(!!targetName && !!cat, onClose);
 
   const setColor = (color: Colour) => {
     if (!shown) return;
@@ -112,11 +125,12 @@ function CategoryValueSheet({
 
   return (
     <GlassDialog open={!!targetName && !!cat} onOpenChange={(open) => !open && onClose()}>
-      <GlassDialogContent tint={0.86} blur={18} dim={0.42}>
+      <GlassDialogContent {...PANE_GLASS} className={PANE_PLACE}>
         <GlassDialogTitle>{cat?.name ?? ""}</GlassDialogTitle>
         {cat && (
           <SheetBody>
-            <div role="radiogroup" aria-label="Colour" className="grid grid-cols-5 gap-2">
+            {/* Each choice is the category's own pill in that colour, the current one ringed. */}
+            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2 pt-1">
               {COLOURS.map((c) => (
                 <button
                   key={c}
@@ -125,9 +139,9 @@ function CategoryValueSheet({
                   aria-checked={cat.color === c}
                   aria-label={c}
                   onClick={() => setColor(c)}
-                  className={`tag-${c} h-11 rounded-2xl text-xs font-semibold aria-checked:ring-2 aria-checked:ring-current`}
+                  className="grid h-11 max-w-full place-items-center rounded-full px-1.5 ring-current/60 aria-checked:ring-2"
                 >
-                  {c}
+                  <Pill text={cat.name} colour={c} />
                 </button>
               ))}
             </div>
@@ -267,7 +281,7 @@ function SetRow({
   );
 }
 
-export function SettingsView({ ctx }: { ctx: AppCtx }) {
+export function SettingsView({ ctx, onBack }: { ctx: AppCtx; onBack?: () => void }) {
   const [theme, setTheme] = useState<Theme>(currentTheme);
   const [editingCat, setEditingCat] = useState<string | null>(null);
   const storage = storageSummary(ctx);
@@ -312,8 +326,16 @@ export function SettingsView({ ctx }: { ctx: AppCtx }) {
   };
 
   const handleErase = async () => {
+    // The slide alone is one gesture from losing everything: ask once more. A throw springs the
+    // thumb back.
+    const yes = await ask(
+      "Erase everything?",
+      "Every product, price, basket, purchase and setting on this device goes. You can’t undo this.",
+      "Erase",
+    );
+    if (!yes) throw new Error("Erase cancelled");
     for (const k of APP_KEYS) localStorage.removeItem(k);
-    chooseTheme("os");
+    chooseTheme("os", THEME_KEY);
     setTheme("os");
     ctx.reload();
     ctx.notify("Everything erased");
@@ -321,18 +343,32 @@ export function SettingsView({ ctx }: { ctx: AppCtx }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Settings has no band: a plain heading, with Back only outside Snaptic's minimal bar. */}
+      <div className="mt-1 flex items-center gap-3 px-1">
+        {onBack && (
+          <GlassButton
+            aria-label="Back"
+            material="tinted"
+            icon={<BackIcon />}
+            className={`w-10 shrink-0 !px-0 ${TINTED}`}
+            onClick={onBack}
+          />
+        )}
+        <h1 className="text-[28px] leading-tight font-extrabold tracking-tight">Settings</h1>
+      </div>
+
       <Panel>
         <SectionTitle>Appearance</SectionTitle>
         <div className="flex items-center justify-between gap-3">
           <span>Theme</span>
-          <Segmented
-            label="Theme"
+          <GlassTabs
+            aria-label="Theme"
             value={theme}
-            onChange={(mode) => {
-              chooseTheme(mode);
-              setTheme(mode);
+            onValueChange={(mode) => {
+              chooseTheme(mode as Theme, THEME_KEY);
+              setTheme(mode as Theme);
             }}
-            options={THEME_CHOICES}
+            options={THEMES}
           />
         </div>
       </Panel>
@@ -405,7 +441,7 @@ export function SettingsView({ ctx }: { ctx: AppCtx }) {
           <GlassSlideToConfirm
             size="md"
             fillClassName="bg-red-600 text-white"
-            pendingLabel="Erasing"
+            pendingLabel="Confirm to erase"
             successLabel="Erased"
             resetAfter={2000}
             onConfirm={handleErase}

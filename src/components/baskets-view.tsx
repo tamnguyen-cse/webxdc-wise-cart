@@ -1,13 +1,7 @@
 import { useMemo, useState } from "react";
 
-import { Hero, Stat } from "@/components/hero";
-import { GlassCard } from "@/components/liquid-glass";
-import {
-  GlassMenuGroup,
-  GlassMenuLabel,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
-} from "@/components/liquid-glass/glass-menu";
+import { runDeleteBasket } from "@/components/basket-sheets";
+import { BasketsIcon } from "@/components/icons";
 import { ListTools } from "@/components/list-tools";
 import { Hint, Pager, Panel, Pill } from "@/components/ui";
 import { estimateOfBasket } from "@/lib/comparison";
@@ -15,19 +9,37 @@ import { money } from "@/lib/currency";
 import { type Basket, basketToDraft, live, productById } from "@/lib/model";
 import type { AppCtx } from "@/lib/nav";
 import { plural } from "@/lib/units";
+import {
+  CloseIcon,
+  GlassMenuGroup,
+  GlassMenuLabel,
+  GlassMenuRadioGroup,
+  GlassMenuRadioItem,
+  TabHero,
+} from "@/ui";
 
 const PAGE_SIZE = 15;
 
-function BasketRow({ b, ctx, onOpen }: { b: Basket; ctx: AppCtx; onOpen: () => void }) {
+function BasketRow({
+  b,
+  ctx,
+  onOpen,
+  onDelete,
+}: {
+  b: Basket;
+  ctx: AppCtx;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
   const est = estimateOfBasket(ctx.data, basketToDraft(ctx.data, b.id));
   const lineCount = (b.items || []).length;
 
   return (
-    <li>
+    <li className="group relative">
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3.5 text-left shadow-sm transition-colors hover:bg-neutral-50 dark:bg-neutral-900 dark:hover:bg-neutral-800/80"
+        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3.5 pr-12 text-left shadow-sm transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900 dark:hover:bg-neutral-800/80"
       >
         <span className="flex w-full items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-[16px] font-semibold tracking-tight">
@@ -67,6 +79,15 @@ function BasketRow({ b, ctx, onOpen }: { b: Basket; ctx: AppCtx; onOpen: () => v
           </span>
         )}
       </button>
+      <button
+        type="button"
+        aria-label={`Delete ${b.name || "basket"}`}
+        title="Delete"
+        onClick={onDelete}
+        className="absolute top-2 right-2 grid size-8 place-items-center rounded-full text-neutral-400 opacity-100 hover:bg-black/5 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:opacity-100 [&_svg]:size-4"
+      >
+        <CloseIcon />
+      </button>
     </li>
   );
 }
@@ -82,12 +103,28 @@ export function BasketsView({ ctx }: { ctx: AppCtx }) {
 
   const leadSummary = useMemo(() => {
     const first = liveBaskets[0];
-    if (!first) return { value: "—", label: "daily estimate" };
+    if (!first) {
+      return {
+        kicker: "Estimate",
+        perDay: "—",
+        total: "—",
+        totalLabel: "whole packs",
+      };
+    }
     const est = estimateOfBasket(ctx.data, basketToDraft(ctx.data, first.id));
-    if (!est.rows.length) return { value: "—", label: first.name || "empty basket" };
+    if (!est.rows.length) {
+      return {
+        kicker: first.name || "Lead plan",
+        perDay: "—",
+        total: "—",
+        totalLabel: `for ${plural(est.days, "day")}`,
+      };
+    }
     return {
-      value: `${money(est.perDay, ctx.curPick, ctx.fx)}/d`,
-      label: first.name || "lead basket",
+      kicker: first.name || "Lead plan",
+      perDay: `${money(est.perDay, ctx.curPick, ctx.fx)}/d`,
+      total: money(est.packsCost, ctx.curPick, ctx.fx),
+      totalLabel: `${plural(est.days, "day")} · whole packs`,
     };
   }, [ctx.curPick, ctx.data, ctx.fx, liveBaskets]);
 
@@ -131,20 +168,24 @@ export function BasketsView({ ctx }: { ctx: AppCtx }) {
 
   return (
     <div>
-      <Hero tone="orange">
-        <GlassCard className="mx-auto w-full max-w-sm p-4">
-          <p className="mb-2 text-xs font-semibold tracking-wide uppercase opacity-70">
-            Shopping plans · unit & whole-pack totals
-            {archivedCount > 0 ? ` · ${archivedCount} archived` : ""}
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat
-              value={String(liveCount)}
-              label={liveCount === 1 ? "active basket" : "active baskets"}
-            />
-            <Stat value={leadSummary.value} label={leadSummary.label} />
-          </div>
-        </GlassCard>
+      <TabHero
+        tone="orange"
+        icon={<BasketsIcon />}
+        title="Baskets"
+        summary={`${plural(liveCount, "basket")}${archivedCount ? ` · ${archivedCount} archived` : ""}`}
+        kicker={archivedShelf ? "Archive" : leadSummary.kicker}
+        stats={
+          archivedShelf
+            ? [
+                { value: archivedCount ? String(archivedCount) : "—", label: "archived" },
+                { value: leadSummary.perDay, label: "lead per day" },
+              ]
+            : [
+                { value: leadSummary.perDay, label: "per day" },
+                { value: leadSummary.total, label: leadSummary.totalLabel },
+              ]
+        }
+      >
         <ListTools
           query={query}
           onQuery={(v) => {
@@ -159,7 +200,7 @@ export function BasketsView({ ctx }: { ctx: AppCtx }) {
             archivedShelf ? null : () => ctx.go({ kind: "basket-edit", id: null, fromView: false })
           }
         />
-      </Hero>
+      </TabHero>
 
       {archivedShelf && <p className="mb-2 px-1 text-sm font-semibold">Archive</p>}
 
@@ -181,6 +222,7 @@ export function BasketsView({ ctx }: { ctx: AppCtx }) {
               b={b}
               ctx={ctx}
               onOpen={() => ctx.go({ kind: "basket", id: b.id })}
+              onDelete={() => void runDeleteBasket(ctx, b.id)}
             />
           ))}
         </ul>

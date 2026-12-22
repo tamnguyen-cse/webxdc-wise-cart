@@ -1,19 +1,8 @@
 import { useMemo, useState } from "react";
 
-import { Hero, Stat } from "@/components/hero";
-import { GlassCard } from "@/components/liquid-glass";
-import {
-  GlassMenuGroup,
-  GlassMenuItem,
-  GlassMenuLabel,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
-  GlassMenuSeparator,
-  GlassMenuSub,
-  GlassMenuSubContent,
-  GlassMenuSubTrigger,
-} from "@/components/liquid-glass/glass-menu";
+import { ProductsIcon } from "@/components/icons";
 import { ListTools } from "@/components/list-tools";
+import { runDeleteProduct } from "@/components/product-sheets";
 import { Hint, Pager, Panel, Pill } from "@/components/ui";
 import { bestPickOf, bestUnitPrice } from "@/lib/comparison";
 import { unitText } from "@/lib/currency";
@@ -29,6 +18,19 @@ import {
 } from "@/lib/model";
 import type { AppCtx } from "@/lib/nav";
 import { packText, plural, toNum } from "@/lib/units";
+import {
+  CloseIcon,
+  GlassMenuGroup,
+  GlassMenuItem,
+  GlassMenuLabel,
+  GlassMenuRadioGroup,
+  GlassMenuRadioItem,
+  GlassMenuSeparator,
+  GlassMenuSub,
+  GlassMenuSubContent,
+  GlassMenuSubTrigger,
+  TabHero,
+} from "@/ui";
 
 type SortKey = "name" | "price" | "price-desc" | "category" | "updated";
 
@@ -42,7 +44,17 @@ const SORTS: { value: SortKey; label: string }[] = [
 
 const PAGE_SIZE = 15;
 
-function ProductRow({ p, ctx, onOpen }: { p: Product; ctx: AppCtx; onOpen: () => void }) {
+function ProductRow({
+  p,
+  ctx,
+  onOpen,
+  onDelete,
+}: {
+  p: Product;
+  ctx: AppCtx;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
   const pool = poolOf(ctx.data, p);
   const pick = bestPickOf(pool);
   const varCount = variationsOf(ctx.data, p.id).length;
@@ -53,11 +65,11 @@ function ProductRow({ p, ctx, onOpen }: { p: Product; ctx: AppCtx; onOpen: () =>
   const hasPills = !!p.category || !!p.archived || !!(pick && (pick.pinned || !pick.onNewest));
 
   return (
-    <li>
+    <li className="group relative">
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3.5 text-left shadow-sm transition-colors hover:bg-neutral-50 dark:bg-neutral-900 dark:hover:bg-neutral-800/80"
+        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3.5 pr-12 text-left shadow-sm transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900 dark:hover:bg-neutral-800/80"
       >
         <span className="flex w-full items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-[16px] font-semibold tracking-tight">
@@ -97,6 +109,15 @@ function ProductRow({ p, ctx, onOpen }: { p: Product; ctx: AppCtx; onOpen: () =>
             {p.notes}
           </span>
         )}
+      </button>
+      <button
+        type="button"
+        aria-label={`Delete ${p.name || "product"}`}
+        title="Delete"
+        onClick={onDelete}
+        className="absolute top-2 right-2 grid size-8 place-items-center rounded-full text-neutral-400 opacity-100 hover:bg-black/5 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:opacity-100 [&_svg]:size-4"
+      >
+        <CloseIcon />
       </button>
     </li>
   );
@@ -233,20 +254,33 @@ export function ProductsView({ ctx }: { ctx: AppCtx }) {
 
   return (
     <div>
-      <Hero tone="indigo">
-        <GlassCard className="mx-auto w-full max-w-sm p-4">
-          <p className="mb-2 text-xs font-semibold tracking-wide uppercase opacity-70">
-            Price library · {storeCount ? plural(storeCount, "store") : "unit comparison"}
-            {archivedCount > 0 ? ` · ${archivedCount} archived` : ""}
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat value={String(liveCount)} label={liveCount === 1 ? "product" : "products"} />
-            <Stat
-              value={String(ctx.data.prices.length)}
-              label={ctx.data.prices.length === 1 ? "recorded price" : "recorded prices"}
-            />
-          </div>
-        </GlassCard>
+      <TabHero
+        tone="indigo"
+        icon={<ProductsIcon />}
+        title="Products"
+        summary={`${plural(liveCount, "product")}${archivedCount ? ` · ${archivedCount} archived` : ""}`}
+        kicker={archivedShelf ? "Archive" : "Price coverage"}
+        stats={
+          archivedShelf
+            ? [
+                { value: archivedCount ? String(archivedCount) : "—", label: "archived" },
+                {
+                  value: ctx.data.prices.length ? String(ctx.data.prices.length) : "—",
+                  label: ctx.data.prices.length === 1 ? "recorded price" : "recorded prices",
+                },
+              ]
+            : [
+                {
+                  value: ctx.data.prices.length ? String(ctx.data.prices.length) : "—",
+                  label: ctx.data.prices.length === 1 ? "recorded price" : "recorded prices",
+                },
+                {
+                  value: storeCount ? String(storeCount) : "—",
+                  label: storeCount === 1 ? "store" : "stores",
+                },
+              ]
+        }
+      >
         <ListTools
           query={query}
           onQuery={(v) => {
@@ -261,7 +295,7 @@ export function ProductsView({ ctx }: { ctx: AppCtx }) {
             archivedShelf ? null : () => ctx.go({ kind: "product-edit", id: null, fromView: false })
           }
         />
-      </Hero>
+      </TabHero>
 
       {(archivedShelf || cat || sort !== "name") && (
         <p className="mb-2 px-1 text-sm text-neutral-500">
@@ -294,6 +328,7 @@ export function ProductsView({ ctx }: { ctx: AppCtx }) {
               p={p}
               ctx={ctx}
               onOpen={() => ctx.go({ kind: "product", id: p.id })}
+              onDelete={() => void runDeleteProduct(ctx, p.id)}
             />
           ))}
         </ul>

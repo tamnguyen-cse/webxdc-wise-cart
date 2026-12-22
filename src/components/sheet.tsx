@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 
 import { ask, asking } from "@/components/ask";
+import { SheetBody } from "@/components/ui";
 import {
   GlassDialog,
   GlassDialogContent,
   GlassDialogFooter,
   GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
-import { SheetBody } from "@/components/ui";
+  PANE_GLASS,
+  PANE_PLACE,
+  useBackScreen,
+} from "@/ui";
 
 /** Ask before discarding unsaved edits in an open sheet. */
 export async function confirmDiscard(): Promise<boolean> {
@@ -15,8 +18,9 @@ export async function confirmDiscard(): Promise<boolean> {
 }
 
 /**
- * A record's view or editor: a frosted glass pane with its title, a scrolling inner body, and
- * `GlassDialogClose` actions in its footer. Escape or pressing outside asks first when `dirty`.
+ * An editor or info sheet: a frosted glass pane with its title, a scrolling inner body, and
+ * `GlassDialogClose` actions in its footer. Escape, pressing outside, and the messenger's Back
+ * ask first when `dirty`.
  */
 export function Sheet({
   open,
@@ -33,19 +37,21 @@ export function Sheet({
   footer: ReactNode;
   children: ReactNode;
 }) {
+  const leave = async () => {
+    if (asking()) return;
+    if (!dirty || (await confirmDiscard())) onClose("");
+  };
+  useBackScreen(open, () => void leave());
   return (
     <GlassDialog
       open={open}
       dismissible={!dirty}
-      onDismissAttempt={async () => {
-        if (asking()) return;
-        if (await confirmDiscard()) onClose("");
-      }}
+      onDismissAttempt={leave}
       onOpenChange={(next, details) => {
         if (!next) onClose(typeof details.returnValue === "string" ? details.returnValue : "");
       }}
     >
-      <GlassDialogContent tint={0.86} blur={18} dim={0.42}>
+      <GlassDialogContent {...PANE_GLASS} className={PANE_PLACE}>
         <GlassDialogTitle className="break-words">{title}</GlassDialogTitle>
         <SheetBody>{children}</SheetBody>
         <GlassDialogFooter>{footer}</GlassDialogFooter>

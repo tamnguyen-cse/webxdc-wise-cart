@@ -52,9 +52,9 @@ export function Row({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-/** A group of rows on a soft fill, inside a dialog's pane. */
+/** A group of rows on a soft fill, inside a dialog's pane or a record page. */
 export function Rows({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl bg-current/5 px-3.5">{children}</div>;
+  return <div className="soft rounded-2xl bg-current/5 px-3.5">{children}</div>;
 }
 
 export const fieldClass =
@@ -81,7 +81,7 @@ export function Select({
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
-      className={`${fieldClass} max-w-full truncate py-0 pr-7 ${className}`}
+      className={`${fieldClass} max-w-full truncate py-0 pr-8 ${className}`}
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -89,40 +89,6 @@ export function Select({
         </option>
       ))}
     </select>
-  );
-}
-
-/** One choice among a few, side by side, switching immediately with crisp contrast. */
-export function Segmented<T extends string>({
-  value,
-  onChange,
-  options,
-  label,
-}: {
-  value: T;
-  onChange: (value: T) => void;
-  options: readonly { value: T; label: string }[];
-  label: string;
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className="inline-flex rounded-full bg-black/[0.06] p-1 dark:bg-white/[0.09]"
-    >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          onClick={() => onChange(o.value)}
-          className="h-8 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap text-neutral-500 transition-colors aria-checked:bg-white aria-checked:text-neutral-900 aria-checked:shadow-xs dark:text-neutral-400 dark:aria-checked:bg-neutral-700 dark:aria-checked:text-white"
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -150,7 +116,7 @@ export function DangerButton({ children, onClick }: { children: ReactNode; onCli
     <button
       type="button"
       onClick={onClick}
-      className="h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-red-600 dark:text-red-400"
+      className="soft h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-red-600 dark:text-red-400"
     >
       {children}
     </button>
@@ -158,7 +124,7 @@ export function DangerButton({ children, onClick }: { children: ReactNode; onCli
 }
 
 export function Banner({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl bg-current/5 p-3 text-sm">{children}</div>;
+  return <div className="soft rounded-2xl bg-current/5 p-3 text-sm">{children}</div>;
 }
 
 export function Pager({

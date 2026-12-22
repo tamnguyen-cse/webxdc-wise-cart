@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 
 import { ask } from "@/components/ask";
-import { GlassDialogClose } from "@/components/liquid-glass/glass-dialog";
 import { Sheet } from "@/components/sheet";
 import { BlockTitle, DangerButton, Hint, Row, Rows, Select, fieldClass } from "@/components/ui";
+import { GlassDialogClose } from "@/ui";
 import { bestPickOf } from "@/lib/comparison";
 import { money, unitText } from "@/lib/currency";
 import {

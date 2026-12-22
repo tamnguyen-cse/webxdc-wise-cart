@@ -1,55 +1,36 @@
-import type { SVGProps } from "react";
+import { Line } from "@/ui";
 
-/* Line icons, 24 × 24, stroke in currentColor. The kit ships none and sizes the icons it
-   holds, so these carry no size of their own. */
-const Line = (props: SVGProps<SVGSVGElement>) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={1.8}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    {...props}
-  />
-);
+/* App-specific 24 × 24 line icons, drawn with the adapter's `Line` in currentColor.
+   Shared icons (Plus, Search, Filter, Back, Dots, Gear, Chevron) come from "@/ui". */
 
-export const PlusIcon = () => (
+export const ProductsIcon = () => (
   <Line>
-    <path d="M12 5v14M5 12h14" />
+    <path d="M12.5 3.5H6a2.5 2.5 0 0 0-2.5 2.5v6.5l8.3 8.3a2 2 0 0 0 2.8 0l5.2-5.2a2 2 0 0 0 0-2.8z" />
+    <circle cx="8.25" cy="8.25" r="1.25" fill="currentColor" stroke="none" />
   </Line>
 );
 
-export const GearIcon = () => (
+export const BasketsIcon = () => (
   <Line>
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    <path d="M4 10h16l-1.5 8.5a2 2 0 0 1-2 1.5H7.5a2 2 0 0 1-2-1.5z" />
+    <path d="M9 10 12 4l3 6" />
+    <path d="M9.5 14v2.5M14.5 14v2.5" />
   </Line>
 );
 
-export const SearchIcon = () => (
+export const LogIcon = () => (
   <Line>
-    <circle cx="11" cy="11" r="6.5" />
-    <path d="M20 20l-4.2-4.2" />
+    <path d="M6 3.5h12v17l-2.5-1.5L13 20.5 11 19l-2.5 1.5L6 19z" />
+    <path d="M9.5 8.5h5M9.5 12h5M9.5 15.5h3" />
   </Line>
 );
 
-export const FilterIcon = () => (
+export const StatsIcon = () => (
   <Line>
-    <path d="M4 6h16M7 12h10M10 18h4" />
-  </Line>
-);
-
-export const ChevronIcon = () => (
-  <Line>
-    <path d="M9 6l6 6-6 6" />
-  </Line>
-);
-
-export const ChevronLeftIcon = () => (
-  <Line>
-    <path d="M15 6l-6 6 6 6" />
+    <path d="M4 19.5h16" />
+    <rect x="5.5" y="11.5" width="3" height="8" rx="1" />
+    <rect x="10.5" y="6.5" width="3" height="13" rx="1" />
+    <rect x="15.5" y="9" width="3" height="10.5" rx="1" />
   </Line>
 );
 

@@ -1,8 +1,8 @@
 import { useState } from "react";
 
-import { ChevronIcon, ChevronLeftIcon } from "@/components/icons";
 import { defaultCalendarMonth, lastDayIn, shiftMonth } from "@/lib/stats";
 import { plural, today } from "@/lib/units";
+import { BackIcon, ChevronIcon } from "@/ui";
 
 /* Dated purchases as a month grid: a day's tint shows its purchase count, and picking a day
    lists its entries beside (or under) the grid. */
@@ -58,7 +58,7 @@ export function HistoryCalendar({
             onClick={() => go(-1)}
             className={navBtn}
           >
-            <ChevronLeftIcon />
+            <BackIcon />
           </button>
           <p className="flex-1 text-center font-semibold">
             {new Date(y, m - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}

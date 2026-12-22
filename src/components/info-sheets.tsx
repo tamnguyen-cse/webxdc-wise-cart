@@ -1,12 +1,23 @@
-import { GlassDialogClose } from "@/components/liquid-glass/glass-dialog";
 import { Sheet } from "@/components/sheet";
 import { BlockTitle, Pill, Row, Rows } from "@/components/ui";
 import { APP_KEYS, STORAGE_KEY } from "@/lib/model";
 import { type AppCtx, type Nav, useLatest } from "@/lib/nav";
 import { plural } from "@/lib/units";
 import { inMessenger } from "@/lib/webxdc";
+import { GlassDialogClose } from "@/ui";
 
 const CHANGES = [
+  {
+    v: "2.1.0",
+    date: "2026-12-20",
+    what:
+      "Products and baskets open on a full-screen page of their own, with Edit and a ⋯ menu for " +
+      "Archive and Delete. Each tab opens with its colour band holding its title and summary; " +
+      "the dock is a frosted bar of icons; each tab keeps its scroll; panes stay clear of the " +
+      "messenger’s bar; a category’s colour is picked as its own pill; erasing asks once more " +
+      "after the slide; Stats opens on the range holding your latest purchase; and the " +
+      "messenger’s Back closes menus, panes, pages and Settings.",
+  },
   {
     v: "2.0.0",
     date: "2026-12-09",
@@ -55,7 +66,7 @@ const HELP_STEPS: [string, string][] = [
   ],
   [
     "Customise and back up",
-    "Settings (top-right gear): change theme or currency, tap any category to change its colour, and export or restore a JSON backup.",
+    "A record’s ⋯ menu archives or deletes it; Settings (top-right gear) lets you change theme or currency, tap a category to pick its colour, and export or restore a JSON backup.",
   ],
 ];
 
@@ -173,7 +184,7 @@ export function HelpSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
           <BlockTitle>On a phone or tablet</BlockTitle>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
             <li>Switch tabs from the glass dock at the bottom.</li>
-            <li>The messenger’s Back button closes an open pane or returns from Settings.</li>
+            <li>The messenger’s Back button closes menus, panes, record pages, and Settings.</li>
           </ul>
         </>
       ) : (

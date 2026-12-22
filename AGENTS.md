@@ -4,8 +4,15 @@ A webxdc mini app built with React 19, Vite 8 and Tailwind CSS v4, wearing
 [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) components. It runs offline
 inside the messenger and keeps its data on the device.
 
-Template: sync-app-style liquid-glass 2026-12-09 (the `sync-app-style` skill's liquid-glass
-look; `references/liquid-glass.md` in that skill lists what the template holds).
+## Style
+
+- style: liquid-glass
+- library: bilalgursen/liquid-glass@eb79ea7
+- stamp: 2026-12-22
+
+The `sync-app-style` skill's liquid-glass style (`styles/liquid-glass/` there): the kit in
+`src/components/liquid-glass/`, the house adapter in `src/ui/`. To update, run that skill's
+`style_status.py wise-cart` and follow its `styles/README.md` §5.
 
 Global standards live in `~/.claude/CLAUDE.md`; under another harness, adopt the shared tier in
 `~/Workspace/ai-harness` with its `init-harness` skill. This file overrides only where needed.
@@ -34,9 +41,15 @@ pnpm xdc         # build, then pack root files + LICENSE into wise-cart.xdc (bui
 
 | Path | What |
 |---|---|
-| `src/app.tsx` | Shell: header, all views (kept mounted), glass tab dock, toaster, ask host |
-| `src/components/*.tsx` | Views, dialogs, shared UI building blocks, and SVG icons |
-| `src/components/liquid-glass/` | The kit, copied verbatim from bilalgursen/liquid-glass at `f938e12` |
+| `src/app.tsx` | Shell: header (or the title in Snaptic's bar row), all views (kept mounted), frosted icon dock, pages and panes, toaster, ask host |
+| `src/components/*-view.tsx` | Products, Baskets, Log, Stats, Settings |
+| `src/components/*-sheet(s).tsx` | Record pages (`RecordPage`), editor panes (`Sheet`), About and Help |
+| `src/components/record-page.tsx` | Full-screen record page over the tab: Edit (or Restore) and a ⋯ menu |
+| `src/components/list-tools.tsx` | The band's tools row (search, filled options menu, optional +) |
+| `src/components/icons.tsx` | App-specific 24 px line icons, drawn with `Line` from `@/ui` |
+| `src/components/ask.tsx` | Every question and notice (`ask`, `choose`, `tell`, `confirmArchive`, `confirmDelete`): one glass alert |
+| `src/components/liquid-glass/` | The kit, copied verbatim from bilalgursen/liquid-glass at the Style block's pin |
+| `src/ui/` | The house adapter (`@/ui`), copied verbatim from the skill: Back, `Back*` popups, `TitleBar`, `TabHero`, theme, `webxdc()`, tempo, toast warm-up, pane glass, shared icons, and every kit component app code uses |
 | `src/lib/*.ts` | Domain model, unit comparison, basket estimation, currency FX, stats, webxdc helpers (tested) |
 | `src/index.html` | Page source; `pnpm build` writes built `index.html`, `script.js`, `style.css` to root |
 | `data/seed.js` | Synthetic starting seed (`window.MM_SEED`), linked into `public/data` for dev |
@@ -44,10 +57,12 @@ pnpm xdc         # build, then pack root files + LICENSE into wise-cart.xdc (bui
 
 ## Domain invariants — do not violate
 
-- **Never edit `src/components/liquid-glass/`.** Customise the glass only through props,
-  `className` and `--glass-tint`, as the kit's skill requires. To update it, copy the kit's
-  folder again whole and record the new commit above. An edit is lost on the next copy and
-  breaks the kit's promise that a copy matches its demo.
+- **Never edit `src/components/liquid-glass/` or `src/ui/`.** Customise the glass only through
+  props, `className` and `--glass-tint`, as the kit's skill requires. Both folders are copied
+  whole from the skill when the Style block moves; an edit is lost on the next copy, so a
+  change the app needs goes into the skill's adapter with a changelog entry.
+- **App code imports glass only from `@/ui`**, never `@/components/liquid-glass*`; the
+  `no-restricted-imports` rule refuses it outside `src/ui/`.
 - **The kit is why three TypeScript flags are off** (`noUncheckedIndexedAccess`,
   `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`): its source does not
   compile with them. Turn them back on only if the kit does. oxlint, oxfmt and prek skip the
@@ -65,12 +80,29 @@ pnpm xdc         # build, then pack root files + LICENSE into wise-cart.xdc (bui
   (Browser currency FX fetches fail gracefully offline and keep cached EUR rates.)
 - **Stored data that fails to parse is never overwritten.** `useAppData` shows the error and
   keeps changes in memory, so a newer or damaged copy survives until it is handled. A data
-  model change bumps `version` / migration flags and adds a migration; never change `STORAGE_KEY` (`wise-cart-v1`) to reset.
+  model change bumps `version` / migration flags and adds a migration; never change `STORAGE_KEY`
+  (`wise-cart-v1`) to reset.
+- **Every page, pane, alert and menu registers with `useBackScreen`** (`@/ui`): the messenger's
+  Back leaves the one opened last, and its Close turns into Back only while one is open. A pane
+  with unsaved changes asks first (`Sheet`); the alert closes through its controller. Menus come
+  from `@/ui`'s `Back*` wrappers; `GlassSelect` has no `open` prop and stays outside.
+- **A record's page stays open under the editor it opened**, so Save or Cancel lands back on it.
+  While a record page is open, the shell's own bar glass under it is hidden so controls do not
+  melt into one body.
+- **Glass over the page is tinted; glass on a band is clear.** Every pane takes `PANE_GLASS`
+  (tall ones `PANE_PLACE` too, so Snaptic's bar never covers a title); a record page's buttons
+  are `material="tinted"` with `TINTED`, its ⋯ and the options trigger `data-glass-fill` with
+  `TINTED_FILL`. A record page also calls `usePageLock`.
 - **Clear glass needs something to bend.** Over a flat panel use `material="tinted"` with a
   `bg-*` class. `GlassCard` is a small card over colour, never a layout box.
 
 ## Conventions
 
+- A product or basket opens on its `RecordPage`: one main action in sight (Edit, or Restore),
+  Archive and Delete in its ⋯ menu (`BackDropdownMenu over="edge"`), each confirmed by an alert.
+  List rows only open the page.
+- Every editor pane goes through `Sheet` (title, scrolling body, footer of `GlassDialogClose`
+  parts). Save throws while the draft has a problem so the pane stays open and shows why.
 - Files are kebab-case. Imports use the `@/` alias, never `../`.
 - The kit's layout rules hold: rows of 40 or 48 px set by `size`, 8 px or more between glass
   buttons, icons (with `aria-label`) for actions and words for choices, one

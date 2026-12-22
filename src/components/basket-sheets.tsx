@@ -1,20 +1,10 @@
 import { useMemo, useState } from "react";
 
-import { confirmDelete } from "@/components/ask";
+import { confirmArchive, confirmDelete } from "@/components/ask";
 import { StarIcon } from "@/components/icons";
-import { GlassDialogClose } from "@/components/liquid-glass/glass-dialog";
+import { type MoreAction, RecordPage } from "@/components/record-page";
 import { Sheet } from "@/components/sheet";
-import {
-  Banner,
-  BlockTitle,
-  DangerButton,
-  Hint,
-  Pill,
-  Row,
-  Rows,
-  Select,
-  fieldClass,
-} from "@/components/ui";
+import { Banner, BlockTitle, Hint, Pill, Row, Rows, Select, fieldClass } from "@/components/ui";
 import { type BasketEstimate, type EstimateLine, estimateOfBasket } from "@/lib/comparison";
 import { money, unitText } from "@/lib/currency";
 import {
@@ -33,26 +23,35 @@ import {
 } from "@/lib/model";
 import { type AppCtx, type Nav, useLatest } from "@/lib/nav";
 import { packText, plural, today, uid, unitLabel } from "@/lib/units";
+import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
 
-/** Confirm deleting or archiving a basket and apply the chosen change. */
+/** Confirm archiving a basket and mark it archived. */
+export async function runArchiveBasket(
+  ctx: AppCtx,
+  id: string,
+  onDone?: () => void,
+): Promise<void> {
+  const b = basketById(ctx.data, id);
+  if (!b || b.archived) return;
+  if (!(await confirmArchive(b.name || "this basket"))) return;
+  ctx.change((draft) => {
+    const target = basketById(draft, id);
+    if (target) target.archived = today();
+  });
+  onDone?.();
+  ctx.notify("Basket archived");
+}
+
+/** Confirm deleting a basket permanently and remove it from state. */
 export async function runDeleteBasket(ctx: AppCtx, id: string, onDone?: () => void): Promise<void> {
   const b = basketById(ctx.data, id);
   if (!b) return;
-  const pick = await confirmDelete(
+  const ok = await confirmDelete(
     b.name || "this basket",
     !!b.archived,
     "The products and prices behind it stay.",
   );
-  if (!pick) return;
-  if (pick === "archive") {
-    ctx.change((draft) => {
-      const target = basketById(draft, id);
-      if (target) target.archived = today();
-    });
-    onDone?.();
-    ctx.notify("Basket archived");
-    return;
-  }
+  if (!ok) return;
   ctx.change((draft) => deleteBasketFromState(draft, id));
   onDone?.();
   ctx.notify("Basket deleted");
@@ -154,37 +153,66 @@ function BasketEstimateBlock({ est, ctx }: { est: BasketEstimate; ctx: AppCtx })
   );
 }
 
-export function BasketViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "basket" ? n : null));
-  const basket = value ? basketById(ctx.data, value.id) : undefined;
-  const est = basket ? estimateOfBasket(ctx.data, basketToDraft(ctx.data, basket.id)) : null;
+/* The page stays open under its editor so Save or Cancel lands back on it. */
+const basketPageId = (n: Nav): string | null =>
+  n?.kind === "basket" ? n.id : n?.kind === "basket-edit" && n.fromView ? n.id : null;
 
-  const onClose = (val: string) => {
-    if (!basket) return ctx.go(null);
-    if (val === "edit") return ctx.go({ kind: "basket-edit", id: basket.id, fromView: true });
-    if (val === "restore") {
-      ctx.change((draft) => {
-        const target = basketById(draft, basket.id);
-        if (target) delete target.archived;
-      });
-      ctx.notify("Basket restored");
-    }
-    ctx.go(null);
+export function BasketViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
+  const id = basketPageId(nav);
+  const basket = id ? basketById(ctx.data, id) : undefined;
+  const est = basket ? estimateOfBasket(ctx.data, basketToDraft(ctx.data, basket.id)) : null;
+  const close = () => ctx.go(null);
+
+  const restore = () => {
+    if (!basket) return;
+    ctx.change((draft) => {
+      const target = basketById(draft, basket.id);
+      if (target) delete target.archived;
+    });
+    ctx.notify("Basket restored");
   };
 
+  const main = !basket ? null : basket.archived ? (
+    <GlassButton material="tinted" className={TINTED} onClick={restore}>
+      Restore
+    </GlassButton>
+  ) : (
+    <GlassButton
+      material="tinted"
+      className={TINTED}
+      onClick={() => ctx.go({ kind: "basket-edit", id: basket.id, fromView: true })}
+    >
+      Edit
+    </GlassButton>
+  );
+
+  const more: MoreAction[] = !basket
+    ? []
+    : basket.archived
+      ? [
+          {
+            label: "Delete Forever",
+            run: () => void runDeleteBasket(ctx, basket.id, close),
+            destructive: true,
+          },
+        ]
+      : [
+          { label: "Archive", run: () => void runArchiveBasket(ctx, basket.id, close) },
+          {
+            label: "Delete",
+            run: () => void runDeleteBasket(ctx, basket.id, close),
+            destructive: true,
+          },
+        ];
+
   return (
-    <Sheet
-      open={open && !!basket}
+    <RecordPage
+      open={!!basket}
+      crumb="Baskets"
       title={basket?.name || "Untitled basket"}
-      onClose={onClose}
-      footer={
-        <>
-          <GlassDialogClose>Close</GlassDialogClose>
-          <GlassDialogClose variant="solid" value={basket?.archived ? "restore" : "edit"}>
-            {basket?.archived ? "Restore" : "Edit"}
-          </GlassDialogClose>
-        </>
-      }
+      main={main}
+      more={more}
+      onClose={close}
     >
       {basket && est && (
         <>
@@ -257,13 +285,9 @@ export function BasketViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
               <p className="px-1 whitespace-pre-line">{basket.notes}</p>
             </>
           )}
-
-          <DangerButton onClick={() => void runDeleteBasket(ctx, basket.id, () => ctx.go(null))}>
-            {basket.archived ? "Delete Forever" : "Delete Basket"}
-          </DangerButton>
         </>
       )}
-    </Sheet>
+    </RecordPage>
   );
 }
 
@@ -516,12 +540,6 @@ export function BasketEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
         <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
           {problem}
         </p>
-      )}
-
-      {saved && (
-        <DangerButton onClick={() => void runDeleteBasket(ctx, saved.id, () => ctx.go(null))}>
-          {saved.archived ? "Delete Forever" : "Delete Basket"}
-        </DangerButton>
       )}
     </Sheet>
   );

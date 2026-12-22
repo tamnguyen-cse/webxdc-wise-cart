@@ -1,26 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { AskHost, cancelQuestion } from "@/components/ask";
+import { AskHost } from "@/components/ask";
 import { BasketEditSheet, BasketViewSheet } from "@/components/basket-sheets";
 import { BasketsView } from "@/components/baskets-view";
 import { EntryEditSheet } from "@/components/entry-sheet";
-import { ChevronLeftIcon, GearIcon } from "@/components/icons";
+import { BasketsIcon, LogIcon, ProductsIcon, StatsIcon } from "@/components/icons";
 import { AboutSheet, HelpSheet } from "@/components/info-sheets";
-import {
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-  GlassButtonGroupSeparator,
-  GlassTabs,
-} from "@/components/liquid-glass";
-import { warmLean } from "@/components/liquid-glass/glass-gather";
-import {
-  GlassMenu,
-  GlassMenuContent,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
-  GlassMenuTrigger,
-} from "@/components/liquid-glass/glass-menu";
-import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import { LogView } from "@/components/log-view";
 import { ProductEditSheet, ProductViewSheet } from "@/components/product-sheets";
 import { ProductsView } from "@/components/products-view";
@@ -40,68 +25,63 @@ import {
 } from "@/lib/currency";
 import { type AppCtx, type Nav, type Tab } from "@/lib/nav";
 import { useAppData } from "@/lib/use-app-data";
-import { bindTitleBar, showBackButton } from "@/lib/webxdc";
+import {
+  AFTER_DIALOG_MS,
+  BackMenu,
+  GearIcon,
+  GlassButton,
+  GlassMenuContent,
+  GlassMenuRadioGroup,
+  GlassMenuRadioItem,
+  GlassMenuTrigger,
+  GlassTabs,
+  GlassToaster,
+  TAB_HIGHLIGHT,
+  TINTED,
+  TINTED_FILL,
+  TitleBar,
+  toast,
+  useBackScreen,
+  useGlassBar,
+  useWarmToasts,
+} from "@/ui";
 
-/* Words only on the 4-tab dock so every label fits comfortably at 48 px (lg) on a 375–393 px phone. */
-const NAV_TABS = [
-  { value: "products", label: "Products" },
-  { value: "baskets", label: "Baskets" },
-  { value: "log", label: "Log" },
-  { value: "stats", label: "Stats" },
-] as const;
+type MainTab = Exclude<Tab, "settings">;
 
-const TITLES: Record<Tab, string> = {
-  products: "Products",
-  baskets: "Baskets",
-  log: "Log",
-  stats: "Stats",
-  settings: "Settings",
-};
+/* Icons alone, as Instagram's dock: four tabs fit the smallest phone, and each says its name
+   to a screen reader. */
+const NAV_TABS: readonly { value: MainTab; label: string; icon: ReactNode }[] = [
+  { value: "products", label: "Products", icon: <ProductsIcon /> },
+  { value: "baskets", label: "Baskets", icon: <BasketsIcon /> },
+  { value: "log", label: "Log", icon: <LogIcon /> },
+  { value: "stats", label: "Stats", icon: <StatsIcon /> },
+];
 
-const AFTER_DIALOG_MS = 200;
+const OVERLAY_SEL = "[role=alertdialog], [role=dialog], [role=menu], [role=listbox]";
 
-function useWarmToasts() {
-  useEffect(() => {
-    const warm = () => warmLean({ x: innerWidth - 120, y: 48 });
-    if ("requestIdleCallback" in window) {
-      const id = requestIdleCallback(warm, { timeout: 2000 });
-      return () => cancelIdleCallback(id);
-    }
-    const id = setTimeout(warm, 800);
-    return () => clearTimeout(id);
-  }, []);
+function hasOpenOverlay(): boolean {
+  for (const el of document.querySelectorAll(OVERLAY_SEL)) {
+    if (el.closest("[hidden], [data-closed], [inert]")) continue;
+    if (el.checkVisibility?.() ?? true) return true;
+  }
+  return false;
 }
 
-function useMessengerBar(hasOverlay: boolean, onLeaveSettings: () => void) {
-  useEffect(() => {
-    void bindTitleBar();
+/**
+ * Each tab keeps its own window scroll, since one window scroll serves every view: the tab
+ * switched to is scrolled back to where it was left before it paints.
+ */
+function useTabScroll(tab: Tab): () => void {
+  const shown = useRef(tab);
+  const saved = useRef<Partial<Record<Tab, number>>>({});
+  useLayoutEffect(() => {
+    if (shown.current === tab) return;
+    shown.current = tab;
+    scrollTo(0, saved.current[tab] ?? 0);
+  }, [tab]);
+  return useCallback(() => {
+    saved.current[shown.current] = scrollY;
   }, []);
-
-  useEffect(() => {
-    void showBackButton(hasOverlay);
-  }, [hasOverlay]);
-
-  useEffect(() => {
-    const onBack = () => {
-      if (cancelQuestion()) return;
-      const openDialog = document.querySelector("[role='dialog'], [role='alertdialog']");
-      if (openDialog) {
-        const target = document.activeElement ?? openDialog;
-        target.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: "Escape",
-            code: "Escape",
-            bubbles: true,
-            cancelable: true,
-          }),
-        );
-        return;
-      }
-      onLeaveSettings();
-    };
-    window.addEventListener("webxdc-back", onBack);
-    return () => window.removeEventListener("webxdc-back", onBack);
-  }, [onLeaveSettings]);
 }
 
 function useShortcuts({
@@ -113,7 +93,7 @@ function useShortcuts({
   onNav,
 }: {
   tab: Tab;
-  prevTab: Tab;
+  prevTab: MainTab;
   nav: Nav;
   onTab: (next: Tab) => void;
   onOpenSettings: () => void;
@@ -139,7 +119,7 @@ function useShortcuts({
         return;
       }
 
-      if (e.metaKey || e.ctrlKey || e.altKey || typing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || typing || hasOpenOverlay()) return;
       if (e.key === "Escape" && tab === "settings") onTab(prevTab);
       else if (e.key === "1") onTab("products");
       else if (e.key === "2") onTab("baskets");
@@ -170,14 +150,85 @@ function useShortcuts({
   }, [nav, onNav, onOpenSettings, onTab, prevTab, tab]);
 }
 
+function TopBar({
+  glassBar,
+  sym,
+  shown,
+  fx,
+  curPick,
+  onCurrency,
+  onSettings,
+}: {
+  glassBar: boolean;
+  sym: string;
+  shown: CurCode;
+  fx: FxCache | null;
+  curPick: CurCode;
+  onCurrency: (next: CurCode) => void;
+  onSettings: () => void;
+}) {
+  const brand = (
+    <span className="flex min-w-0 items-center gap-2">
+      <img src="./icon.png" alt="" width={28} height={28} className="rounded-lg" />
+      <span className="truncate text-[15px] font-semibold">Wise Cart</span>
+    </span>
+  );
+
+  const controls = (
+    <span className="flex shrink-0 items-center gap-2">
+      <BackMenu>
+        <GlassMenuTrigger
+          aria-label={`Currency: ${CURRENCIES[shown].name} · ${fxLine(fx)}`}
+          data-glass-fill=""
+          className={`!h-10 w-10 !px-0 ${TINTED_FILL}`}
+        >
+          {sym}
+        </GlassMenuTrigger>
+        <GlassMenuContent align="end">
+          <GlassMenuRadioGroup value={curPick} onValueChange={(v) => onCurrency(v as CurCode)}>
+            <GlassMenuRadioItem value="EUR">€ Euro</GlassMenuRadioItem>
+            <GlassMenuRadioItem value="USD">$ US dollar</GlassMenuRadioItem>
+            <GlassMenuRadioItem value="VND">₫ Vietnamese dong</GlassMenuRadioItem>
+          </GlassMenuRadioGroup>
+        </GlassMenuContent>
+      </BackMenu>
+      <GlassButton
+        aria-label="Settings"
+        title="Settings"
+        icon={<GearIcon />}
+        material="tinted"
+        className={`w-10 !px-0 ${TINTED}`}
+        onClick={onSettings}
+      />
+    </span>
+  );
+
+  if (glassBar) {
+    return (
+      <TitleBar soft>
+        <span className="min-w-0 flex-1">{brand}</span>
+        {controls}
+      </TitleBar>
+    );
+  }
+  return (
+    <header className="mb-2 flex h-14 items-center justify-between gap-2">
+      {brand}
+      {controls}
+    </header>
+  );
+}
+
 export function App() {
   const { data, error, change, replace, reload } = useAppData();
   const [tab, setTab] = useState<Tab>("products");
-  const [prevTab, setPrevTab] = useState<Tab>("products");
+  const [prevTab, setPrevTab] = useState<MainTab>("products");
   const [nav, setNav] = useState<Nav>(null);
   const [curPick, setCurPick] = useState<CurCode>(() => loadCur());
   const [fx, setFx] = useState<FxCache | null>(() => loadFx());
   const [fxNote, setFxNote] = useState("");
+  const glassBar = useGlassBar();
+  const leaveTab = useTabScroll(tab);
 
   useWarmToasts();
 
@@ -212,29 +263,39 @@ export function App() {
     [refreshRates],
   );
 
+  const switchTab = useCallback(
+    (next: Tab) => {
+      leaveTab();
+      if (next !== "settings") setPrevTab(next);
+      setTab(next);
+    },
+    [leaveTab],
+  );
+
   const toggleSettings = useCallback(() => {
     if (tab !== "settings") {
+      leaveTab();
       setPrevTab(tab);
       setTab("settings");
     } else {
+      leaveTab();
       setTab(prevTab);
     }
-    scrollTo({ top: 0 });
-  }, [prevTab, tab]);
+  }, [leaveTab, prevTab, tab]);
 
   const leaveSettings = useCallback(() => {
-    if (tab === "settings") setTab(prevTab);
-  }, [prevTab, tab]);
+    if (tab === "settings") {
+      leaveTab();
+      setTab(prevTab);
+    }
+  }, [leaveTab, prevTab, tab]);
 
-  useMessengerBar(nav !== null || tab === "settings", leaveSettings);
+  useBackScreen(tab === "settings", leaveSettings);
   useShortcuts({
     tab,
     prevTab,
     nav,
-    onTab: (next) => {
-      setTab(next);
-      scrollTo({ top: 0 });
-    },
+    onTab: switchTab,
     onOpenSettings: toggleSettings,
     onNav: setNav,
   });
@@ -264,45 +325,25 @@ export function App() {
 
   const sym = curSym(curPick, fx);
   const shown = shownCur(curPick, fx);
+  const pageOpen =
+    nav?.kind === "product" ||
+    nav?.kind === "basket" ||
+    ((nav?.kind === "product-edit" || nav?.kind === "basket-edit") && nav.fromView);
 
   return (
-    <div className="app-shell mx-auto min-h-dvh max-w-2xl px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[calc(96px+env(safe-area-inset-bottom))]">
-      <header className="app-header mb-3 flex h-14 items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <img src="./icon.png" alt="" className="size-8 shrink-0 rounded-xl shadow-xs" />
-          <h1 className="truncate text-2xl font-bold tracking-tight">{TITLES[tab]}</h1>
-        </div>
-
-        <GlassMenu>
-          <GlassButtonGroup
-            aria-label="Currency and settings"
-            size="md"
-            className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
-          >
-            <GlassMenuTrigger asChild>
-              <GlassButtonGroupItem
-                aria-label={`Currency: ${CURRENCIES[shown].name} · ${fxLine(fx)}`}
-              >
-                {sym}
-              </GlassButtonGroupItem>
-            </GlassMenuTrigger>
-            <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem
-              aria-label={tab === "settings" ? "Leave Settings" : "Settings"}
-              onClick={toggleSettings}
-            >
-              {tab === "settings" ? <ChevronLeftIcon /> : <GearIcon />}
-            </GlassButtonGroupItem>
-          </GlassButtonGroup>
-          <GlassMenuContent align="end">
-            <GlassMenuRadioGroup value={curPick} onValueChange={(v) => setCurrency(v as CurCode)}>
-              <GlassMenuRadioItem value="EUR">€ Euro</GlassMenuRadioItem>
-              <GlassMenuRadioItem value="USD">$ US dollar</GlassMenuRadioItem>
-              <GlassMenuRadioItem value="VND">₫ Vietnamese dong</GlassMenuRadioItem>
-            </GlassMenuRadioGroup>
-          </GlassMenuContent>
-        </GlassMenu>
-      </header>
+    <div className="app-shell mx-auto min-h-dvh max-w-2xl overflow-x-clip px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))]">
+      {/* Hidden while a full-screen record page is open so shell glass never melts into its bar. */}
+      <div hidden={pageOpen}>
+        <TopBar
+          glassBar={glassBar}
+          sym={sym}
+          shown={shown}
+          fx={fx}
+          curPick={curPick}
+          onCurrency={setCurrency}
+          onSettings={toggleSettings}
+        />
+      </div>
 
       {error && (
         <p
@@ -328,7 +369,7 @@ export function App() {
           <StatsView ctx={ctx} />
         </section>
         <section hidden={tab !== "settings"}>
-          <SettingsView ctx={ctx} />
+          <SettingsView ctx={ctx} onBack={glassBar ? undefined : leaveSettings} />
         </section>
       </main>
 
@@ -342,20 +383,25 @@ export function App() {
 
       <AskHost />
 
+      {/* One wide frosted pill floating over the page, icons alone: plain CSS frost so scrolling
+          stays smooth, opaque selected pill carried by the glass lens. */}
       <nav
-        hidden={tab === "settings"}
-        className="fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-20 flex justify-center px-3"
+        aria-label="Sections"
+        className="fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex justify-center px-2"
       >
         <GlassTabs
           aria-label="Sections"
           size="lg"
+          className="w-full max-w-md justify-between !bg-white/70 p-1.5 shadow-lg ring-1 shadow-black/10 ring-black/5 backdrop-blur-xl backdrop-saturate-150 dark:!bg-neutral-900/70 dark:shadow-black/40 dark:ring-white/10 [&_svg]:!size-6 [&>[role=radio]]:h-11 [&>[role=radio]]:flex-1"
+          highlightClassName={TAB_HIGHLIGHT}
           value={tab === "settings" ? null : tab}
-          onValueChange={(next) => {
-            setTab(next);
-            scrollTo({ top: 0 });
-          }}
-          options={NAV_TABS}
-          className="bg-white/80 shadow-lg shadow-black/8 backdrop-blur-xl dark:bg-neutral-900/85 dark:shadow-black/40"
+          onValueChange={(next) => switchTab(next as MainTab)}
+          options={NAV_TABS.map((t) => ({
+            value: t.value,
+            label: "",
+            icon: t.icon,
+            "aria-label": t.label,
+          }))}
         />
       </nav>
 

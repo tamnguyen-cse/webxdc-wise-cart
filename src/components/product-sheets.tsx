@@ -1,20 +1,10 @@
 import { useMemo, useState } from "react";
 
-import { ask, confirmDelete } from "@/components/ask";
+import { ask, confirmArchive, confirmDelete } from "@/components/ask";
 import { ExternalLinkIcon, StarIcon, UndoIcon } from "@/components/icons";
-import { GlassDialogClose } from "@/components/liquid-glass/glass-dialog";
+import { type MoreAction, RecordPage } from "@/components/record-page";
 import { Sheet } from "@/components/sheet";
-import {
-  Banner,
-  BlockTitle,
-  DangerButton,
-  Hint,
-  Pill,
-  Row,
-  Rows,
-  Select,
-  fieldClass,
-} from "@/components/ui";
+import { Banner, BlockTitle, Hint, Pill, Row, Rows, Select, fieldClass } from "@/components/ui";
 import { basisVersionsOf, bestPickOf, offerFor, rankOf, unitPriceOf } from "@/lib/comparison";
 import { money3, perUnit, unitText } from "@/lib/currency";
 import {
@@ -55,11 +45,29 @@ import {
   uid,
   unitLabel,
 } from "@/lib/units";
+import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
 
 const SHORT_UNITS = UNITS.map((u) => ({ value: u, label: unitLabel(u) }));
 const FULL_UNITS = UNITS.map((u) => ({ value: u, label: `${unitLabel(u)} (${UNIT_FULL[u]})` }));
 
-/** Confirm deleting or archiving a product and apply the chosen change. */
+/** Confirm archiving a product and mark it archived. */
+export async function runArchiveProduct(
+  ctx: AppCtx,
+  id: string,
+  onDone?: () => void,
+): Promise<void> {
+  const p = productById(ctx.data, id);
+  if (!p || p.archived) return;
+  if (!(await confirmArchive(p.name || "this product"))) return;
+  ctx.change((draft) => {
+    const target = productById(draft, id);
+    if (target) target.archived = today();
+  });
+  onDone?.();
+  ctx.notify("Product archived");
+}
+
+/** Confirm deleting a product permanently and remove it from state. */
 export async function runDeleteProduct(
   ctx: AppCtx,
   id: string,
@@ -83,17 +91,8 @@ export async function runDeleteProduct(
     (used.length ? ` and ${plural(used.length, "basket line")} go with it.` : " go with it.") +
     (bought ? " Logged purchases stay, unlinked." : "");
 
-  const pick = await confirmDelete(p.name || "this product", !!p.archived, detail);
-  if (!pick) return;
-  if (pick === "archive") {
-    ctx.change((draft) => {
-      const target = productById(draft, id);
-      if (target) target.archived = today();
-    });
-    onDone?.();
-    ctx.notify("Product archived");
-    return;
-  }
+  const ok = await confirmDelete(p.name || "this product", !!p.archived, detail);
+  if (!ok) return;
   ctx.change((draft) => deleteProductFromState(draft, id));
   onDone?.();
   ctx.notify("Product deleted");
@@ -170,9 +169,13 @@ function PickBanner({ pool, ctx }: { pool: ProductPool; ctx: AppCtx }) {
   );
 }
 
+/* The page stays open under its editor so Save or Cancel lands back on it. */
+const productPageId = (n: Nav): string | null =>
+  n?.kind === "product" ? n.id : n?.kind === "product-edit" && n.fromView ? n.id : null;
+
 export function ProductViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "product" ? n : null));
-  const product: Product | undefined = value ? productById(ctx.data, value.id) : undefined;
+  const id = productPageId(nav);
+  const product: Product | undefined = id ? productById(ctx.data, id) : undefined;
   const pool = poolOf(ctx.data, product);
   const pick = bestPickOf(pool);
   const ranked = pool ? rankOf(pool) : [];
@@ -186,33 +189,58 @@ export function ProductViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
       )
     : [];
   const storeCount = new Set(prices.map((r) => r.market).filter(Boolean)).size;
+  const close = () => ctx.go(null);
 
-  const onClose = (val: string) => {
-    if (!product) return ctx.go(null);
-    if (val === "edit") return ctx.go({ kind: "product-edit", id: product.id, fromView: true });
-    if (val === "restore") {
-      ctx.change((draft) => {
-        const target = productById(draft, product.id);
-        if (target) delete target.archived;
-      });
-      ctx.notify("Product restored");
-    }
-    ctx.go(null);
+  const restore = () => {
+    if (!product) return;
+    ctx.change((draft) => {
+      const target = productById(draft, product.id);
+      if (target) delete target.archived;
+    });
+    ctx.notify("Product restored");
   };
 
+  const main = !product ? null : product.archived ? (
+    <GlassButton material="tinted" className={TINTED} onClick={restore}>
+      Restore
+    </GlassButton>
+  ) : (
+    <GlassButton
+      material="tinted"
+      className={TINTED}
+      onClick={() => ctx.go({ kind: "product-edit", id: product.id, fromView: true })}
+    >
+      Edit
+    </GlassButton>
+  );
+
+  const more: MoreAction[] = !product
+    ? []
+    : product.archived
+      ? [
+          {
+            label: "Delete Forever",
+            run: () => void runDeleteProduct(ctx, product.id, close),
+            destructive: true,
+          },
+        ]
+      : [
+          { label: "Archive", run: () => void runArchiveProduct(ctx, product.id, close) },
+          {
+            label: "Delete",
+            run: () => void runDeleteProduct(ctx, product.id, close),
+            destructive: true,
+          },
+        ];
+
   return (
-    <Sheet
-      open={open && !!product}
+    <RecordPage
+      open={!!product}
+      crumb="Products"
       title={product?.name || "Untitled product"}
-      onClose={onClose}
-      footer={
-        <>
-          <GlassDialogClose>Close</GlassDialogClose>
-          <GlassDialogClose variant="solid" value={product?.archived ? "restore" : "edit"}>
-            {product?.archived ? "Restore" : "Edit"}
-          </GlassDialogClose>
-        </>
-      }
+      main={main}
+      more={more}
+      onClose={close}
     >
       {product && pool && (
         <>
@@ -396,13 +424,9 @@ export function ProductViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
               <p className="px-1 whitespace-pre-line">{product.notes}</p>
             </>
           )}
-
-          <DangerButton onClick={() => void runDeleteProduct(ctx, product.id, () => ctx.go(null))}>
-            {product.archived ? "Delete Forever" : "Delete Product"}
-          </DangerButton>
         </>
       )}
-    </Sheet>
+    </RecordPage>
   );
 }
 
@@ -1188,12 +1212,6 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
         <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
           {problem}
         </p>
-      )}
-
-      {saved && (
-        <DangerButton onClick={() => void runDeleteProduct(ctx, saved.id, () => ctx.go(null))}>
-          {saved.archived ? "Delete Forever" : "Delete Product"}
-        </DangerButton>
       )}
     </Sheet>
   );
