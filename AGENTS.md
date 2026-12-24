@@ -7,8 +7,8 @@ inside the messenger and keeps its data on the device.
 ## Style
 
 - style: liquid-glass
-- library: bilalgursen/liquid-glass@eb79ea7
-- stamp: 2026-12-22
+- library: bilalgursen/liquid-glass@581f1af
+- stamp: 2026-12-23
 
 The `sync-app-style` skill's liquid-glass style (`styles/liquid-glass/` there): the kit in
 `src/components/liquid-glass/`, the house adapter in `src/ui/`. To update, run that skill's
@@ -41,7 +41,7 @@ pnpm xdc         # build, then pack root files + LICENSE into wise-cart.xdc (bui
 
 | Path | What |
 |---|---|
-| `src/app.tsx` | Shell: header (or the title in Snaptic's bar row), all views (kept mounted), frosted icon dock, pages and panes, toaster, ask host |
+| `src/app.tsx` | Shell: header (or the title in Snaptic's bar row), all views (kept mounted), `GlassTabBar` dock, pages and panes, toaster, ask host |
 | `src/components/*-view.tsx` | Products, Baskets, Log, Stats, Settings |
 | `src/components/*-sheet(s).tsx` | Record pages (`RecordPage`), editor panes (`Sheet`), About and Help |
 | `src/components/record-page.tsx` | Full-screen record page over the tab: Edit (or Restore) and a ⋯ menu |

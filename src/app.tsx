@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { AskHost } from "@/components/ask";
 import { BasketEditSheet, BasketViewSheet } from "@/components/basket-sheets";
@@ -34,9 +34,9 @@ import {
   GlassMenuRadioGroup,
   GlassMenuRadioItem,
   GlassMenuTrigger,
-  GlassTabs,
+  GlassTabBar,
+  type GlassTabBarItem,
   GlassToaster,
-  TAB_HIGHLIGHT,
   TINTED,
   TINTED_FILL,
   TitleBar,
@@ -48,9 +48,7 @@ import {
 
 type MainTab = Exclude<Tab, "settings">;
 
-/* Icons alone, as Instagram's dock: four tabs fit the smallest phone, and each says its name
-   to a screen reader. */
-const NAV_TABS: readonly { value: MainTab; label: string; icon: ReactNode }[] = [
+const NAV_TABS: readonly GlassTabBarItem<MainTab>[] = [
   { value: "products", label: "Products", icon: <ProductsIcon /> },
   { value: "baskets", label: "Baskets", icon: <BasketsIcon /> },
   { value: "log", label: "Log", icon: <LogIcon /> },
@@ -356,19 +354,19 @@ export function App() {
 
       {/* Keep all views mounted so switching tabs never rebuilds WebGL glass mid-animation. */}
       <main>
-        <section hidden={tab !== "products"}>
+        <section role="tabpanel" aria-label="Products" hidden={tab !== "products"}>
           <ProductsView ctx={ctx} />
         </section>
-        <section hidden={tab !== "baskets"}>
+        <section role="tabpanel" aria-label="Baskets" hidden={tab !== "baskets"}>
           <BasketsView ctx={ctx} />
         </section>
-        <section hidden={tab !== "log"}>
+        <section role="tabpanel" aria-label="Log" hidden={tab !== "log"}>
           <LogView ctx={ctx} />
         </section>
-        <section hidden={tab !== "stats"}>
+        <section role="tabpanel" aria-label="Stats" hidden={tab !== "stats"}>
           <StatsView ctx={ctx} />
         </section>
-        <section hidden={tab !== "settings"}>
+        <section role="tabpanel" aria-label="Settings" hidden={tab !== "settings"}>
           <SettingsView ctx={ctx} onBack={glassBar ? undefined : leaveSettings} />
         </section>
       </main>
@@ -383,25 +381,16 @@ export function App() {
 
       <AskHost />
 
-      {/* One wide frosted pill floating over the page, icons alone: plain CSS frost so scrolling
-          stays smooth, opaque selected pill carried by the glass lens. */}
-      <nav
-        aria-label="Sections"
-        className="fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex justify-center px-2"
-      >
-        <GlassTabs
+      {/* The dock: an icon over a word for each tab, and a selection that lifts into a lens under a
+          finger and can be dragged along the bar. Its glass reaches past the bar, so
+          `overflow-x-clip` cuts it at the screen's edge. */}
+      <nav className="pointer-events-none fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex justify-center overflow-x-clip px-4">
+        <GlassTabBar
           aria-label="Sections"
-          size="lg"
-          className="w-full max-w-md justify-between !bg-white/70 p-1.5 shadow-lg ring-1 shadow-black/10 ring-black/5 backdrop-blur-xl backdrop-saturate-150 dark:!bg-neutral-900/70 dark:shadow-black/40 dark:ring-white/10 [&_svg]:!size-6 [&>[role=radio]]:h-11 [&>[role=radio]]:flex-1"
-          highlightClassName={TAB_HIGHLIGHT}
+          className="pointer-events-auto"
           value={tab === "settings" ? null : tab}
-          onValueChange={(next) => switchTab(next as MainTab)}
-          options={NAV_TABS.map((t) => ({
-            value: t.value,
-            label: "",
-            icon: t.icon,
-            "aria-label": t.label,
-          }))}
+          onValueChange={switchTab}
+          items={NAV_TABS}
         />
       </nav>
 
