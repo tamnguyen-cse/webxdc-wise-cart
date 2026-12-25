@@ -8,7 +8,7 @@ inside the messenger and keeps its data on the device.
 
 - style: liquid-glass
 - library: bilalgursen/liquid-glass@581f1af
-- stamp: 2026-12-23
+- stamp: 2026-12-25
 
 The `sync-app-style` skill's liquid-glass style (`styles/liquid-glass/` there): the kit in
 `src/components/liquid-glass/`, the house adapter in `src/ui/`. To update, run that skill's

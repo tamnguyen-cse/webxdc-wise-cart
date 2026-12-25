@@ -2,8 +2,6 @@ import { useMemo, useState } from "react";
 
 import { runDeleteEntry } from "@/components/entry-sheet";
 import { LogIcon } from "@/components/icons";
-import { ListTools } from "@/components/list-tools";
-import { Hint, Pager, Panel, Pill } from "@/components/ui";
 import { money } from "@/lib/currency";
 import {
   type Entry,
@@ -18,7 +16,7 @@ import type { AppCtx } from "@/lib/nav";
 import { dayLabel, entryTotal, rangeFrom } from "@/lib/stats";
 import { dateOr, plural, toNum } from "@/lib/units";
 import {
-  CloseIcon,
+  EmptyPanel,
   GlassMenuItem,
   GlassMenuRadioGroup,
   GlassMenuRadioItem,
@@ -26,10 +24,21 @@ import {
   GlassMenuSub,
   GlassMenuSubContent,
   GlassMenuSubTrigger,
+  ListTools,
+  Pill,
+  RowCard,
   TabHero,
+  useGrowing,
 } from "@/ui";
 
-const PAGE_SIZE = 20;
+const STEP = 25;
+
+function emptyText(query: string, hasFilters: boolean): string {
+  const q = query.trim();
+  if (q) return `No purchases match “${q}”.`;
+  if (hasFilters) return "No purchases match these filters.";
+  return "No purchases yet. Add one with +.";
+}
 
 function EntryRow({
   e,
@@ -48,45 +57,30 @@ function EntryRow({
   const hasPills = !!(e.category || (prod && name !== prod.name));
 
   return (
-    <li className="group relative">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex w-full flex-col gap-1 rounded-2xl bg-white px-4 py-3 pr-12 text-left shadow-sm transition-colors hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900 dark:hover:bg-neutral-800/80"
-      >
-        <span className="flex w-full items-baseline justify-between gap-3">
-          <span className="min-w-0 truncate font-medium">
-            {name}
-            {qty > 1 && <span className="font-normal text-neutral-500"> × {qty}</span>}
-          </span>
-          <span className="shrink-0 font-semibold tabular-nums">
-            {money(toNum(e.amount) || 0, ctx.curPick, ctx.fx)}
-          </span>
+    <RowCard name={name} onOpen={onOpen} onDelete={onDelete}>
+      <span className="flex w-full items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate font-medium">
+          {name}
+          {qty > 1 && <span className="font-normal text-neutral-500"> × {qty}</span>}
         </span>
+        <span className="shrink-0 font-semibold tabular-nums">
+          {money(toNum(e.amount) || 0, ctx.curPick, ctx.fx)}
+        </span>
+      </span>
 
-        {hasPills && (
-          <span className="flex flex-wrap gap-1.5">
-            {e.category && <Pill text={e.category} colour={catColour(ctx.data, e.category)} />}
-            {prod && name !== prod.name && <Pill text={`→ ${prod.name}`} colour="green" />}
-          </span>
-        )}
+      {hasPills && (
+        <span className="flex flex-wrap gap-1.5">
+          {e.category && <Pill colour={catColour(ctx.data, e.category)}>{e.category}</Pill>}
+          {prod && name !== prod.name && <Pill colour="green">{`→ ${prod.name}`}</Pill>}
+        </span>
+      )}
 
-        {(e.store || e.notes) && (
-          <span className="truncate text-xs text-neutral-500">
-            {[e.store, e.notes].filter(Boolean).join(" · ")}
-          </span>
-        )}
-      </button>
-      <button
-        type="button"
-        aria-label={`Delete ${name}`}
-        title="Delete"
-        onClick={onDelete}
-        className="absolute top-2 right-2 grid size-8 place-items-center rounded-full text-neutral-400 opacity-100 hover:bg-black/5 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:opacity-100 [&_svg]:size-4"
-      >
-        <CloseIcon />
-      </button>
-    </li>
+      {(e.store || e.notes) && (
+        <span className="truncate text-xs text-neutral-500">
+          {[e.store, e.notes].filter(Boolean).join(" · ")}
+        </span>
+      )}
+    </RowCard>
   );
 }
 
@@ -94,7 +88,6 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
   const [query, setQuery] = useState("");
   const [store, setStore] = useState("");
   const [cat, setCat] = useState("");
-  const [page, setPage] = useState(0);
 
   const storeList = useMemo(
     () => markets(ctx.data).filter((m) => ctx.data.entries.some((e) => (e.store || "") === m)),
@@ -131,14 +124,13 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
     return list;
   }, [cat, ctx.data, query, store]);
 
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, pages - 1);
-  const rows = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const hasFilters = !!(store || cat);
+  const { shown, end } = useGrowing(filtered, STEP, `${query}|${store}|${cat}`);
 
   const groups = useMemo(() => {
     const out: { date: string; rows: Entry[] }[] = [];
     let cur: { date: string; rows: Entry[] } | null = null;
-    for (const e of rows) {
+    for (const e of shown) {
       const d = dateOr(e.date);
       if (!cur || cur.date !== d) {
         cur = { date: d, rows: [] };
@@ -147,9 +139,8 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
       cur.rows.push(e);
     }
     return out;
-  }, [rows]);
+  }, [shown]);
 
-  const hasFilters = !!(store || cat);
   const filterMenu =
     storeList.length > 0 || catList.length > 0 ? (
       <>
@@ -160,10 +151,7 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
               <GlassMenuRadioGroup
                 className="max-h-72 overflow-y-auto"
                 value={store || "*"}
-                onValueChange={(v) => {
-                  setStore(v === "*" ? "" : v);
-                  setPage(0);
-                }}
+                onValueChange={(v) => setStore(v === "*" ? "" : v)}
               >
                 <GlassMenuRadioItem value="*">All stores</GlassMenuRadioItem>
                 {storeList.map((m) => (
@@ -182,10 +170,7 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
               <GlassMenuRadioGroup
                 className="max-h-72 overflow-y-auto"
                 value={cat || "*"}
-                onValueChange={(v) => {
-                  setCat(v === "*" ? "" : v);
-                  setPage(0);
-                }}
+                onValueChange={(v) => setCat(v === "*" ? "" : v)}
               >
                 <GlassMenuRadioItem value="*">All categories</GlassMenuRadioItem>
                 {catList.map((c) => (
@@ -204,7 +189,6 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
               onSelect={() => {
                 setStore("");
                 setCat("");
-                setPage(0);
               }}
             >
               Reset filters
@@ -212,7 +196,7 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
           </>
         )}
       </>
-    ) : undefined;
+    ) : null;
 
   const allTimeTotal = useMemo(() => entryTotal(ctx.data.entries), [ctx.data.entries]);
 
@@ -241,15 +225,12 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
       >
         <ListTools
           query={query}
-          onQuery={(v) => {
-            setQuery(v);
-            setPage(0);
-          }}
-          searchPlaceholder="Search purchases…"
-          filters={filterMenu}
-          filtered={hasFilters}
+          onQuery={setQuery}
+          searchLabel="Search purchases"
+          menu={filterMenu}
+          menuChanged={hasFilters}
           newLabel="Log purchase"
-          onNew={() => ctx.go({ kind: "entry-edit", id: null })}
+          onNew={() => ctx.go({ kind: "entry-edit", id: null, fromView: false })}
         />
       </TabHero>
 
@@ -265,14 +246,8 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
         </p>
       )}
 
-      {rows.length === 0 ? (
-        <Panel className="py-8 text-center">
-          <Hint>
-            {ctx.data.entries.length
-              ? "Nothing matches these filters."
-              : "No purchases logged yet — tap + to record date, store, item and what you paid."}
-          </Hint>
-        </Panel>
+      {filtered.length === 0 ? (
+        <EmptyPanel>{emptyText(query, hasFilters)}</EmptyPanel>
       ) : (
         <div className="flex flex-col gap-5">
           {groups.map((g) => (
@@ -287,17 +262,19 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
               </div>
               <ul className="flex flex-col gap-2">
                 {g.rows.map((e) => (
-                  <EntryRow
-                    key={e.id}
-                    e={e}
-                    ctx={ctx}
-                    onOpen={() => ctx.go({ kind: "entry-edit", id: e.id })}
-                    onDelete={() => void runDeleteEntry(ctx, e.id)}
-                  />
+                  <li key={e.id} className="group relative">
+                    <EntryRow
+                      e={e}
+                      ctx={ctx}
+                      onOpen={() => ctx.go({ kind: "entry", id: e.id })}
+                      onDelete={() => void runDeleteEntry(ctx, e.id)}
+                    />
+                  </li>
                 ))}
               </ul>
             </section>
           ))}
+          <div ref={end} aria-hidden="true" />
 
           <div className="flex items-center justify-between border-t border-black/10 px-1 pt-3 text-sm dark:border-white/10">
             <strong>Total shown</strong>
@@ -308,14 +285,6 @@ export function LogView({ ctx }: { ctx: AppCtx }) {
           </div>
         </div>
       )}
-
-      <Pager
-        page={safePage}
-        pages={pages}
-        total={filtered.length}
-        pageSize={PAGE_SIZE}
-        onPage={setPage}
-      />
     </div>
   );
 }

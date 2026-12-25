@@ -1,10 +1,7 @@
 import { useMemo, useState } from "react";
 
-import { confirmArchive, confirmDelete } from "@/components/ask";
 import { StarIcon } from "@/components/icons";
-import { type MoreAction, RecordPage } from "@/components/record-page";
-import { Sheet } from "@/components/sheet";
-import { Banner, BlockTitle, Hint, Pill, Row, Rows, Select, fieldClass } from "@/components/ui";
+import { Banner, Hint } from "@/components/ui";
 import { type BasketEstimate, type EstimateLine, estimateOfBasket } from "@/lib/comparison";
 import { money, unitText } from "@/lib/currency";
 import {
@@ -21,40 +18,46 @@ import {
   sortedProducts,
   variationsOf,
 } from "@/lib/model";
-import { type AppCtx, type Nav, useLatest } from "@/lib/nav";
+import { type AppCtx, type Nav } from "@/lib/nav";
 import { packText, plural, today, uid, unitLabel } from "@/lib/units";
-import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
+import {
+  BlockTitle,
+  CloseIcon,
+  EditorPage,
+  FIELD,
+  GlassSelect,
+  Pill,
+  RecordPage,
+  Row,
+  Rows,
+  TitleField,
+  confirmDelete,
+} from "@/ui";
 
-/** Confirm archiving a basket and mark it archived. */
-export async function runArchiveBasket(
-  ctx: AppCtx,
-  id: string,
-  onDone?: () => void,
-): Promise<void> {
-  const b = basketById(ctx.data, id);
-  if (!b || b.archived) return;
-  if (!(await confirmArchive(b.name || "this basket"))) return;
-  ctx.change((draft) => {
-    const target = basketById(draft, id);
-    if (target) target.archived = today();
-  });
-  onDone?.();
-  ctx.notify("Basket archived");
-}
+const NONE = "__none__";
 
-/** Confirm deleting a basket permanently and remove it from state. */
+/** Confirm deleting or archiving a basket. */
 export async function runDeleteBasket(ctx: AppCtx, id: string, onDone?: () => void): Promise<void> {
   const b = basketById(ctx.data, id);
   if (!b) return;
-  const ok = await confirmDelete(
-    b.name || "this basket",
-    !!b.archived,
-    "The products and prices behind it stay.",
-  );
-  if (!ok) return;
-  ctx.change((draft) => deleteBasketFromState(draft, id));
-  onDone?.();
-  ctx.notify("Basket deleted");
+  const picked = await confirmDelete({
+    name: b.name || "this basket",
+    canArchive: !b.archived,
+    detail: "The products and prices behind it stay.",
+  });
+  if (!picked) return;
+  if (picked === "archive") {
+    ctx.change((draft) => {
+      const target = basketById(draft, id);
+      if (target) target.archived = today();
+    });
+    onDone?.();
+    ctx.notify("Basket archived");
+  } else {
+    ctx.change((draft) => deleteBasketFromState(draft, id));
+    onDone?.();
+    ctx.notify("Basket deleted");
+  }
 }
 
 function BasketEstimateBlock({ est, ctx }: { est: BasketEstimate; ctx: AppCtx }) {
@@ -112,7 +115,7 @@ function BasketEstimateBlock({ est, ctx }: { est: BasketEstimate; ctx: AppCtx })
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium">{st.market}</span>
                   {st.market === est.chosen ? (
-                    <Pill text="chosen" colour="blue" />
+                    <Pill colour="blue">chosen</Pill>
                   ) : k === 0 ? (
                     <span
                       title="Cheapest store"
@@ -153,18 +156,15 @@ function BasketEstimateBlock({ est, ctx }: { est: BasketEstimate; ctx: AppCtx })
   );
 }
 
-/* The page stays open under its editor so Save or Cancel lands back on it. */
-const basketPageId = (n: Nav): string | null =>
-  n?.kind === "basket" ? n.id : n?.kind === "basket-edit" && n.fromView ? n.id : null;
-
 export function BasketViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
-  const id = basketPageId(nav);
-  const basket = id ? basketById(ctx.data, id) : undefined;
-  const est = basket ? estimateOfBasket(ctx.data, basketToDraft(ctx.data, basket.id)) : null;
+  if (nav?.kind !== "basket") return null;
+  const basket = basketById(ctx.data, nav.id);
+  if (!basket) return null;
+
+  const est = estimateOfBasket(ctx.data, basketToDraft(ctx.data, basket.id));
   const close = () => ctx.go(null);
 
   const restore = () => {
-    if (!basket) return;
     ctx.change((draft) => {
       const target = basketById(draft, basket.id);
       if (target) delete target.archived;
@@ -172,119 +172,72 @@ export function BasketViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
     ctx.notify("Basket restored");
   };
 
-  const main = !basket ? null : basket.archived ? (
-    <GlassButton material="tinted" className={TINTED} onClick={restore}>
-      Restore
-    </GlassButton>
-  ) : (
-    <GlassButton
-      material="tinted"
-      className={TINTED}
-      onClick={() => ctx.go({ kind: "basket-edit", id: basket.id, fromView: true })}
-    >
-      Edit
-    </GlassButton>
-  );
-
-  const more: MoreAction[] = !basket
-    ? []
-    : basket.archived
-      ? [
-          {
-            label: "Delete Forever",
-            run: () => void runDeleteBasket(ctx, basket.id, close),
-            destructive: true,
-          },
-        ]
-      : [
-          { label: "Archive", run: () => void runArchiveBasket(ctx, basket.id, close) },
-          {
-            label: "Delete",
-            run: () => void runDeleteBasket(ctx, basket.id, close),
-            destructive: true,
-          },
-        ];
-
   return (
     <RecordPage
-      open={!!basket}
-      crumb="Baskets"
-      title={basket?.name || "Untitled basket"}
-      main={main}
-      more={more}
+      crumb={basket.archived ? "Baskets / Archive" : "Baskets"}
+      title={basket.name || "Untitled basket"}
+      onDelete={() => void runDeleteBasket(ctx, basket.id, close)}
       onClose={close}
+      {...(basket.archived
+        ? { onRestore: restore }
+        : {
+            onEdit: () => ctx.go({ kind: "basket-edit", id: basket.id, fromView: true }),
+          })}
     >
-      {basket && est && (
-        <>
-          {basket.archived && (
-            <Banner>
-              <Pill text={`Archived ${basket.archived}`} colour="gray" /> Hidden from lists and new
-              use. Restore it to edit or use it again.
-            </Banner>
-          )}
+      {basket.archived && (
+        <Banner>
+          <Pill colour="gray">{`Archived ${basket.archived}`}</Pill> Hidden from lists and new use.
+          Restore it to edit or use it again.
+        </Banner>
+      )}
 
-          <Rows>
-            <Row label="Period">
-              <span>{plural(est.days, "day")}</span>
-            </Row>
-            <Row label="Buy at">
-              <span>{est.chosen || "Cheapest store per line"}</span>
-            </Row>
-            <Row label="Total">
-              {est.rows.length ? (
-                <span>
-                  {money(est.total, ctx.curPick, ctx.fx)} worth ·{" "}
-                  {money(est.packsCost, ctx.curPick, ctx.fx)} packs
+      <Rows>
+        <Row label="Period">{plural(est.days, "day")}</Row>
+        <Row label="Buy at">{est.chosen || "Cheapest store per line"}</Row>
+        <Row label="Total">
+          {est.rows.length
+            ? `${money(est.total, ctx.curPick, ctx.fx)} worth · ${money(est.packsCost, ctx.curPick, ctx.fx)} packs`
+            : ""}
+        </Row>
+        <Row label="Updated">{basket.updated || ""}</Row>
+      </Rows>
+
+      <BlockTitle>{est.rows.length ? `Lines (${est.rows.length})` : "Lines"}</BlockTitle>
+      {est.rows.length === 0 ? (
+        <Hint>No products in this basket yet.</Hint>
+      ) : (
+        <Rows>
+          {est.rows.map((r) => {
+            const amt = packText(r.need, r.product.unit);
+            const sub =
+              !r.offer || r.unitPrice === null
+                ? `${amt} · no comparable price yet`
+                : `${amt} · ${r.variation ? r.variation.name : "cheapest"} at ${r.market || "—"} · ${unitText(r.unitPrice, r.offer.row.unit, ctx.curPick, ctx.fx)} · ${plural(r.packs, "pack")} (${money(r.packsCost, ctx.curPick, ctx.fx)})${r.elsewhere ? " · elsewhere" : ""}`;
+            return (
+              <div
+                key={`${r.i}-${r.product.id}`}
+                className="flex items-start justify-between gap-3 border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{r.product.name || "Untitled"}</p>
+                  <p className="text-xs text-neutral-500">{sub}</p>
+                </div>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  {r.offer ? money(r.cost, ctx.curPick, ctx.fx) : "—"}
                 </span>
-              ) : (
-                <span className="opacity-45">Empty</span>
-              )}
-            </Row>
-            <Row label="Updated">
-              <span>{basket.updated || "—"}</span>
-            </Row>
-          </Rows>
+              </div>
+            );
+          })}
+        </Rows>
+      )}
 
-          <BlockTitle hint={est.rows.length ? plural(est.rows.length, "line") : "none yet"}>
-            Lines
-          </BlockTitle>
-          {est.rows.length === 0 ? (
-            <Hint>No products in this basket yet.</Hint>
-          ) : (
-            <Rows>
-              {est.rows.map((r) => {
-                const amt = packText(r.need, r.product.unit);
-                const sub =
-                  !r.offer || r.unitPrice === null
-                    ? `${amt} · no comparable price yet`
-                    : `${amt} · ${r.variation ? r.variation.name : "cheapest"} at ${r.market || "—"} · ${unitText(r.unitPrice, r.offer.row.unit, ctx.curPick, ctx.fx)} · ${plural(r.packs, "pack")} (${money(r.packsCost, ctx.curPick, ctx.fx)})${r.elsewhere ? " · elsewhere" : ""}`;
-                return (
-                  <div
-                    key={`${r.i}-${r.product.id}`}
-                    className="flex items-start justify-between gap-3 border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-medium">{r.product.name || "Untitled"}</p>
-                      <p className="text-xs text-neutral-500">{sub}</p>
-                    </div>
-                    <span className="shrink-0 font-semibold tabular-nums">
-                      {r.offer ? money(r.cost, ctx.curPick, ctx.fx) : "—"}
-                    </span>
-                  </div>
-                );
-              })}
-            </Rows>
-          )}
+      <BlockTitle>Estimate</BlockTitle>
+      <BasketEstimateBlock est={est} ctx={ctx} />
 
-          <BlockTitle>Estimate</BlockTitle>
-          <BasketEstimateBlock est={est} ctx={ctx} />
-
-          {basket.notes && (
-            <>
-              <BlockTitle>Notes</BlockTitle>
-              <p className="px-1 whitespace-pre-line">{basket.notes}</p>
-            </>
-          )}
+      {basket.notes && (
+        <>
+          <BlockTitle>Notes</BlockTitle>
+          <p className="px-1 whitespace-pre-line">{basket.notes}</p>
         </>
       )}
     </RecordPage>
@@ -306,14 +259,14 @@ function BasketItemCard({
 }) {
   const p = productById(ctx.data, it.product);
   const prodOpts = [
-    { value: "", label: "— pick a product —" },
+    { value: NONE, label: "— pick a product —" },
     ...sortedProducts(ctx.data, it.product).map((x) => ({
       value: x.id,
       label: productOptionName(x),
     })),
   ];
   const varOpts = [
-    { value: "", label: "Cheapest (auto)" },
+    { value: NONE, label: "Cheapest (auto)" },
     ...(p
       ? variationsOf(ctx.data, p.id).map((v) => ({
           value: v.id,
@@ -323,12 +276,15 @@ function BasketItemCard({
   ];
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-current/5 p-3">
+    <div className="flex flex-col gap-2 rounded-2xl bg-white p-3 shadow-xs dark:bg-neutral-900">
       <div className="flex items-center gap-2">
-        <Select
+        <GlassSelect
           label="Product"
-          value={it.product}
-          onChange={(product) => onChange({ product, variation: "" })}
+          search="Search products…"
+          value={it.product || NONE}
+          onValueChange={(val) =>
+            onChange({ product: !val || val === NONE ? "" : val, variation: "" })
+          }
           options={prodOpts}
           className="min-w-0 flex-1"
         />
@@ -336,34 +292,33 @@ function BasketItemCard({
           type="button"
           aria-label="Remove line"
           onClick={onRemove}
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-current/8 text-sm"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-current/8 [&_svg]:size-4"
         >
-          ✕
+          <CloseIcon />
         </button>
       </div>
 
       {p && (
         <>
-          <div className="grid grid-cols-[7.25rem_minmax(0,1fr)] items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5">
               <input
                 aria-label="Amount"
-                type="number"
-                step="any"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 value={it.amount}
                 onChange={(e) => onChange({ amount: e.target.value })}
                 placeholder={p.amount === "" || p.amount == null ? "0" : String(p.amount)}
-                className={`${fieldClass} w-full text-right tabular-nums`}
+                className={`${FIELD} w-24 text-right tabular-nums`}
               />
               <span className="shrink-0 text-xs text-neutral-500">{unitLabel(p.unit)}</span>
             </div>
-            <Select
+            <GlassSelect
               label="Variation"
-              value={it.variation}
-              onChange={(variation) => onChange({ variation })}
+              value={it.variation || NONE}
+              onValueChange={(val) => onChange({ variation: !val || val === NONE ? "" : val })}
               options={varOpts}
-              className="w-full"
+              className="min-w-0 flex-1"
             />
           </div>
 
@@ -383,22 +338,20 @@ function BasketItemCard({
   );
 }
 
-export function BasketEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "basket-edit" ? n : null));
-  const [forNav, setForNav] = useState(value);
-  const [draft, setDraft] = useState<BasketDraft>(() => basketToDraft(ctx.data, value?.id ?? ""));
-  const [stamp, setStamp] = useState(() => JSON.stringify(basketShape(ctx.data, draft)));
+function BasketEditor({
+  ctx,
+  id,
+  fromView,
+}: {
+  ctx: AppCtx;
+  id: string | null;
+  fromView: boolean;
+}) {
+  const [draft, setDraft] = useState<BasketDraft>(() => basketToDraft(ctx.data, id ?? ""));
+  const [stamp] = useState(() => JSON.stringify(basketShape(ctx.data, draft)));
   const [tried, setTried] = useState(false);
 
-  if (value !== forNav) {
-    const fresh = basketToDraft(ctx.data, value?.id ?? "");
-    setForNav(value);
-    setDraft(fresh);
-    setStamp(JSON.stringify(basketShape(ctx.data, fresh)));
-    setTried(false);
-  }
-
-  const saved = value?.id ? basketById(ctx.data, value.id) : undefined;
+  const saved = id ? basketById(ctx.data, id) : undefined;
   const dirty = useMemo(
     () => JSON.stringify(basketShape(ctx.data, draft)) !== stamp,
     [ctx.data, draft, stamp],
@@ -407,73 +360,68 @@ export function BasketEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
   const est = useMemo(() => estimateOfBasket(ctx.data, draft), [ctx.data, draft]);
   const storeOptions = useMemo(
     () => [
-      { value: "", label: "Cheapest store per line" },
+      { value: NONE, label: "Cheapest store per line" },
       ...markets(ctx.data).map((m) => ({ value: m, label: m })),
     ],
     [ctx.data],
   );
 
-  const save = () => {
-    setTried(true);
-    if (problem) throw new Error(problem);
-    if (JSON.stringify(basketShape(ctx.data, draft)) !== stamp) {
-      ctx.change((state) => commitBasket(state, draft));
-      ctx.notify(saved ? "Basket saved" : "Basket added");
-    }
-  };
-
   const onClose = () => {
-    if (value?.fromView && saved) ctx.go({ kind: "basket", id: saved.id });
+    if (fromView && saved) ctx.go({ kind: "basket", id: saved.id });
     else ctx.go(null);
   };
 
+  const save = () => {
+    setTried(true);
+    if (problem) return;
+    if (dirty) {
+      ctx.change((state) => commitBasket(state, draft));
+      ctx.notify(saved ? "Basket saved" : "Basket added");
+    }
+    onClose();
+  };
+
   return (
-    <Sheet
-      open={open}
+    <EditorPage
+      crumb={saved ? "Baskets / Edit" : "Baskets / New"}
       dirty={dirty}
-      title={saved ? "Edit Basket" : "New Basket"}
+      onSave={save}
       onClose={onClose}
-      footer={
-        <>
-          <GlassDialogClose>Cancel</GlassDialogClose>
-          <GlassDialogClose variant="solid" value="save" action={save}>
-            Save
-          </GlassDialogClose>
-        </>
-      }
     >
-      <input
-        aria-label="Basket name"
-        type="text"
+      <TitleField
         value={draft.name}
-        onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
-        placeholder="Basket name (e.g. Weekly basics)"
-        className={`${fieldClass} h-12 w-full text-[17px] font-semibold`}
+        placeholder="New basket"
+        error={tried && problem ? problem : undefined}
+        onChange={(name) => setDraft((prev) => ({ ...prev, name }))}
       />
 
       <Rows>
-        <Row label="Period (days)">
+        <Row label="Period">
           <input
             aria-label="Days"
-            type="number"
-            min="1"
+            type="text"
+            inputMode="decimal"
             value={draft.days}
             onChange={(e) => setDraft((prev) => ({ ...prev, days: e.target.value }))}
-            className={`${fieldClass} w-24 text-right tabular-nums`}
+            className={`${FIELD} w-20 text-right tabular-nums`}
           />
-        </Row>
-        <Row label="Buy at">
-          <Select
-            label="Buy at"
-            value={draft.store}
-            onChange={(store) => setDraft((prev) => ({ ...prev, store }))}
-            options={storeOptions}
-            className="w-48"
-          />
+          <span className="shrink-0 text-sm text-neutral-500">days</span>
         </Row>
       </Rows>
 
-      <BlockTitle hint={`amounts for ${plural(est.days, "day")}`}>Products</BlockTitle>
+      <BlockTitle>Buy at</BlockTitle>
+      <GlassSelect
+        label="Buy at"
+        search={storeOptions.length >= 10 ? "Search stores…" : undefined}
+        value={draft.store || NONE}
+        onValueChange={(val) =>
+          setDraft((prev) => ({ ...prev, store: !val || val === NONE ? "" : val }))
+        }
+        options={storeOptions}
+        className="w-full"
+      />
+
+      <BlockTitle>Products</BlockTitle>
       {draft.items.length === 0 ? (
         <Hint>Add the products you go through in {plural(est.days, "day")}.</Hint>
       ) : (
@@ -518,7 +466,7 @@ export function BasketEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
             ],
           }));
         }}
-        className="h-10 w-fit rounded-full bg-current/8 px-4 text-sm font-medium"
+        className="h-10 w-fit shrink-0 whitespace-nowrap rounded-full bg-current/8 px-4 text-sm font-medium"
       >
         + Add product
       </button>
@@ -529,18 +477,24 @@ export function BasketEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
       <BlockTitle>Notes</BlockTitle>
       <textarea
         aria-label="Notes"
-        rows={2}
+        rows={3}
         value={draft.notes}
         onChange={(e) => setDraft((prev) => ({ ...prev, notes: e.target.value }))}
-        placeholder="What this basket is for…"
-        className={`${fieldClass} h-auto w-full py-2`}
+        placeholder="Add notes…"
+        className="w-full rounded-2xl bg-white p-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[#3291FF] dark:bg-neutral-900"
       />
+    </EditorPage>
+  );
+}
 
-      {tried && problem && (
-        <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
-          {problem}
-        </p>
-      )}
-    </Sheet>
+export function BasketEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
+  if (nav?.kind !== "basket-edit") return null;
+  return (
+    <BasketEditor
+      key={`${nav.id ?? "new"}-${nav.fromView}`}
+      ctx={ctx}
+      id={nav.id}
+      fromView={nav.fromView}
+    />
   );
 }

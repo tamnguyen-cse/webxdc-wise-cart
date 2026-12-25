@@ -1,10 +1,8 @@
-import { Sheet } from "@/components/sheet";
-import { BlockTitle, Pill, Row, Rows } from "@/components/ui";
 import { APP_KEYS, STORAGE_KEY } from "@/lib/model";
 import { type AppCtx, type Nav, useLatest } from "@/lib/nav";
 import { plural } from "@/lib/units";
 import { inMessenger } from "@/lib/webxdc";
-import { GlassDialogClose } from "@/ui";
+import { BlockTitle, InfoDialog, Pill, Row, Rows } from "@/ui";
 
 const CHANGES = [
   {
@@ -66,7 +64,7 @@ const HELP_STEPS: [string, string][] = [
   ],
   [
     "Customise and back up",
-    "A record’s ⋯ menu archives or deletes it; Settings (top-right gear) lets you change theme or currency, tap a category to pick its colour, and export or restore a JSON backup.",
+    "Delete asks whether to archive or remove the record; Settings (top-right gear) lets you change theme or currency, tap a category to pick its colour, and export or restore a JSON backup.",
   ],
 ];
 
@@ -91,12 +89,7 @@ export function AboutSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
   const latest = CHANGES[0];
 
   return (
-    <Sheet
-      open={open}
-      title="About"
-      onClose={() => ctx.go(null)}
-      footer={<GlassDialogClose variant="solid">Done</GlassDialogClose>}
-    >
+    <InfoDialog open={open} title="About" onClose={() => ctx.go(null)}>
       <div className="flex flex-col items-center gap-1 text-center">
         <img src="./icon.png" alt="" className="size-16 rounded-2xl shadow-xs" />
         <p className="text-sm opacity-70">
@@ -130,7 +123,7 @@ export function AboutSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
         {CHANGES.map((c) => (
           <li key={c.v} className="text-sm">
             <span className="flex items-center gap-2">
-              <Pill text={c.v} colour="purple" />
+              <Pill colour="purple">{c.v}</Pill>
               <span className="opacity-60">{c.date}</span>
             </span>
             <span className="mt-1 block">{c.what}</span>
@@ -150,7 +143,7 @@ export function AboutSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
           <code className="text-sm">{STORAGE_KEY}</code>
         </Row>
       </Rows>
-    </Sheet>
+    </InfoDialog>
   );
 }
 
@@ -159,12 +152,7 @@ export function HelpSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
   const touch = typeof window !== "undefined" && matchMedia("(hover: none)").matches;
 
   return (
-    <Sheet
-      open={open}
-      title="Help"
-      onClose={() => ctx.go(null)}
-      footer={<GlassDialogClose variant="solid">Done</GlassDialogClose>}
-    >
+    <InfoDialog open={open} title="Help" onClose={() => ctx.go(null)}>
       <ol className="flex flex-col gap-3">
         {HELP_STEPS.map(([title, text], i) => (
           <li key={title} className="flex gap-3">
@@ -183,7 +171,8 @@ export function HelpSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
         <>
           <BlockTitle>On a phone or tablet</BlockTitle>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
-            <li>Switch tabs from the glass dock at the bottom.</li>
+            <li>Swipe sideways to switch tabs, or use the glass dock at the bottom.</li>
+            <li>Swipe down on a record page to close it.</li>
             <li>The messenger’s Back button closes menus, panes, record pages, and Settings.</li>
           </ul>
         </>
@@ -195,11 +184,14 @@ export function HelpSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
             <Row label="Settings">,</Row>
             <Row label="New record">N</Row>
             <Row label="Focus search">/</Row>
+            <Row label="Move between rows">↑ ↓</Row>
             <Row label="Edit open view">E</Row>
+            <Row label="Save open editor">⌘Enter</Row>
+            <Row label="Delete open view">⌘⌫</Row>
             <Row label="Help">?</Row>
           </Rows>
         </>
       )}
-    </Sheet>
+    </InfoDialog>
   );
 }

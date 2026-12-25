@@ -35,23 +35,30 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-/* iOS zooms into any field under 16px */
-input,
-select,
-textarea {
-  font-size: max(16px, 1em);
+/* iOS zooms into any field under 16px. In the base layer, so a bigger field (an editor's title)
+   still wins. */
+@layer base {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
 }
 
-/* The ten pill colours a category can take (Settings). */
+/* The twelve pill colours a category bar can take (Stats). */
 :root {
   --tag-gray-bg: rgb(71 85 105 / 0.11);
   --tag-gray-tx: #475569;
+  --tag-lime-bg: rgb(101 163 13 / 0.14);
+  --tag-lime-tx: #4d7c0f;
   --tag-green-bg: rgb(22 163 74 / 0.11);
   --tag-green-tx: #15803d;
   --tag-cyan-bg: rgb(13 148 136 / 0.11);
   --tag-cyan-tx: #0f766e;
   --tag-blue-bg: rgb(37 99 235 / 0.1);
   --tag-blue-tx: #2563eb;
+  --tag-indigo-bg: rgb(79 70 229 / 0.12);
+  --tag-indigo-tx: #4338ca;
   --tag-purple-bg: rgb(124 77 255 / 0.11);
   --tag-purple-tx: #6d3df5;
   --tag-orange-bg: rgb(234 88 12 / 0.11);
@@ -68,12 +75,16 @@ textarea {
 :root[data-theme="dark"] {
   --tag-gray-bg: rgb(148 163 184 / 0.14);
   --tag-gray-tx: #94a3b8;
+  --tag-lime-bg: rgb(163 230 53 / 0.15);
+  --tag-lime-tx: #a3e635;
   --tag-green-bg: rgb(74 222 128 / 0.13);
   --tag-green-tx: #4ade80;
   --tag-cyan-bg: rgb(45 212 191 / 0.13);
   --tag-cyan-tx: #2dd4bf;
   --tag-blue-bg: rgb(96 165 250 / 0.14);
   --tag-blue-tx: #60a5fa;
+  --tag-indigo-bg: rgb(129 140 248 / 0.16);
+  --tag-indigo-tx: #a5b4fc;
   --tag-purple-bg: rgb(179 148 255 / 0.15);
   --tag-purple-tx: #b99cff;
   --tag-orange-bg: rgb(251 146 60 / 0.14);
@@ -91,12 +102,16 @@ textarea {
   :root:not([data-theme="light"]) {
     --tag-gray-bg: rgb(148 163 184 / 0.14);
     --tag-gray-tx: #94a3b8;
+    --tag-lime-bg: rgb(163 230 53 / 0.15);
+    --tag-lime-tx: #a3e635;
     --tag-green-bg: rgb(74 222 128 / 0.13);
     --tag-green-tx: #4ade80;
     --tag-cyan-bg: rgb(45 212 191 / 0.13);
     --tag-cyan-tx: #2dd4bf;
     --tag-blue-bg: rgb(96 165 250 / 0.14);
     --tag-blue-tx: #60a5fa;
+    --tag-indigo-bg: rgb(129 140 248 / 0.16);
+    --tag-indigo-tx: #a5b4fc;
     --tag-purple-bg: rgb(179 148 255 / 0.15);
     --tag-purple-tx: #b99cff;
     --tag-orange-bg: rgb(251 146 60 / 0.14);
@@ -115,6 +130,10 @@ textarea {
   background: var(--tag-gray-bg);
   color: var(--tag-gray-tx);
 }
+.tag-lime {
+  background: var(--tag-lime-bg);
+  color: var(--tag-lime-tx);
+}
 .tag-green {
   background: var(--tag-green-bg);
   color: var(--tag-green-tx);
@@ -126,6 +145,10 @@ textarea {
 .tag-blue {
   background: var(--tag-blue-bg);
   color: var(--tag-blue-tx);
+}
+.tag-indigo {
+  background: var(--tag-indigo-bg);
+  color: var(--tag-indigo-tx);
 }
 .tag-purple {
   background: var(--tag-purple-bg);

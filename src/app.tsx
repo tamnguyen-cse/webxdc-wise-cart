@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { AskHost } from "@/components/ask";
 import { BasketEditSheet, BasketViewSheet } from "@/components/basket-sheets";
 import { BasketsView } from "@/components/baskets-view";
-import { EntryEditSheet } from "@/components/entry-sheet";
+import { EntryEditSheet, EntryViewSheet } from "@/components/entry-sheet";
 import { BasketsIcon, LogIcon, ProductsIcon, StatsIcon } from "@/components/icons";
 import { AboutSheet, HelpSheet } from "@/components/info-sheets";
 import { LogView } from "@/components/log-view";
@@ -27,6 +26,7 @@ import { type AppCtx, type Nav, type Tab } from "@/lib/nav";
 import { useAppData } from "@/lib/use-app-data";
 import {
   AFTER_DIALOG_MS,
+  AskHost,
   BackMenu,
   GearIcon,
   GlassButton,
@@ -43,6 +43,10 @@ import {
   toast,
   useBackScreen,
   useGlassBar,
+  usePageOpen,
+  useTabKeys,
+  useTabScroll,
+  useTabSwipe,
   useWarmToasts,
 } from "@/ui";
 
@@ -54,99 +58,6 @@ const NAV_TABS: readonly GlassTabBarItem<MainTab>[] = [
   { value: "log", label: "Log", icon: <LogIcon /> },
   { value: "stats", label: "Stats", icon: <StatsIcon /> },
 ];
-
-const OVERLAY_SEL = "[role=alertdialog], [role=dialog], [role=menu], [role=listbox]";
-
-function hasOpenOverlay(): boolean {
-  for (const el of document.querySelectorAll(OVERLAY_SEL)) {
-    if (el.closest("[hidden], [data-closed], [inert]")) continue;
-    if (el.checkVisibility?.() ?? true) return true;
-  }
-  return false;
-}
-
-/**
- * Each tab keeps its own window scroll, since one window scroll serves every view: the tab
- * switched to is scrolled back to where it was left before it paints.
- */
-function useTabScroll(tab: Tab): () => void {
-  const shown = useRef(tab);
-  const saved = useRef<Partial<Record<Tab, number>>>({});
-  useLayoutEffect(() => {
-    if (shown.current === tab) return;
-    shown.current = tab;
-    scrollTo(0, saved.current[tab] ?? 0);
-  }, [tab]);
-  return useCallback(() => {
-    saved.current[shown.current] = scrollY;
-  }, []);
-}
-
-function useShortcuts({
-  tab,
-  prevTab,
-  nav,
-  onTab,
-  onOpenSettings,
-  onNav,
-}: {
-  tab: Tab;
-  prevTab: MainTab;
-  nav: Nav;
-  onTab: (next: Tab) => void;
-  onOpenSettings: () => void;
-  onNav: (next: Nav) => void;
-}) {
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return;
-      const target = e.target as HTMLElement | null;
-      const typing =
-        !!target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
-
-      if (nav !== null) {
-        if (!e.metaKey && !e.ctrlKey && !e.altKey && !typing && (e.key === "e" || e.key === "E")) {
-          if (nav.kind === "product") {
-            e.preventDefault();
-            onNav({ kind: "product-edit", id: nav.id, fromView: true });
-          } else if (nav.kind === "basket") {
-            e.preventDefault();
-            onNav({ kind: "basket-edit", id: nav.id, fromView: true });
-          }
-        }
-        return;
-      }
-
-      if (e.metaKey || e.ctrlKey || e.altKey || typing || hasOpenOverlay()) return;
-      if (e.key === "Escape" && tab === "settings") onTab(prevTab);
-      else if (e.key === "1") onTab("products");
-      else if (e.key === "2") onTab("baskets");
-      else if (e.key === "3") onTab("log");
-      else if (e.key === "4") onTab("stats");
-      else if (e.key === ",") onOpenSettings();
-      else if (e.key === "?") onNav({ kind: "help" });
-      else if (e.key === "n" || e.key === "N") {
-        if (tab === "products") onNav({ kind: "product-edit", id: null, fromView: false });
-        else if (tab === "baskets") onNav({ kind: "basket-edit", id: null, fromView: false });
-        else if (tab === "log") onNav({ kind: "entry-edit", id: null });
-        else return;
-      } else if (e.key === "/") {
-        const search = document.querySelector<HTMLInputElement>(
-          `section:not([hidden]) input[type="search"]`,
-        );
-        if (!search) return;
-        e.preventDefault();
-        search.focus();
-        return;
-      } else {
-        return;
-      }
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [nav, onNav, onOpenSettings, onTab, prevTab, tab]);
-}
 
 function TopBar({
   glassBar,
@@ -192,7 +103,7 @@ function TopBar({
       </BackMenu>
       <GlassButton
         aria-label="Settings"
-        title="Settings"
+        title="Settings (,)"
         icon={<GearIcon />}
         material="tinted"
         className={`w-10 !px-0 ${TINTED}`}
@@ -226,7 +137,9 @@ export function App() {
   const [fx, setFx] = useState<FxCache | null>(() => loadFx());
   const [fxNote, setFxNote] = useState("");
   const glassBar = useGlassBar();
-  const leaveTab = useTabScroll(tab);
+  const pageOpen = usePageOpen();
+  const sliding = useRef<HTMLDivElement>(null);
+  const { leave: leaveTab, savedOf } = useTabScroll<Tab>(tab);
 
   useWarmToasts();
 
@@ -289,14 +202,30 @@ export function App() {
   }, [leaveTab, prevTab, tab]);
 
   useBackScreen(tab === "settings", leaveSettings);
-  useShortcuts({
-    tab,
-    prevTab,
-    nav,
-    onTab: switchTab,
-    onOpenSettings: toggleSettings,
-    onNav: setNav,
+
+  const toTab = useCallback(
+    (index: number) => {
+      const target = NAV_TABS[index];
+      if (target) switchTab(target.value);
+    },
+    [switchTab],
+  );
+
+  useTabKeys({
+    tabs: NAV_TABS.length,
+    onTab: toTab,
+    onSettings: toggleSettings,
+    onHelp: () => setNav({ kind: "help" }),
   });
+
+  useTabSwipe(
+    sliding,
+    NAV_TABS.findIndex((t) => t.value === tab),
+    NAV_TABS.length,
+    tab !== "settings",
+    toTab,
+    (index) => savedOf(NAV_TABS[index]?.value ?? "products"),
+  );
 
   const notify = useCallback((text: string) => {
     setTimeout(() => toast.success(text), AFTER_DIALOG_MS);
@@ -323,15 +252,11 @@ export function App() {
 
   const sym = curSym(curPick, fx);
   const shown = shownCur(curPick, fx);
-  const pageOpen =
-    nav?.kind === "product" ||
-    nav?.kind === "basket" ||
-    ((nav?.kind === "product-edit" || nav?.kind === "basket-edit") && nav.fromView);
 
   return (
     <div className="app-shell mx-auto min-h-dvh max-w-2xl overflow-x-clip px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))]">
       {/* Hidden while a full-screen record page is open so shell glass never melts into its bar. */}
-      <div hidden={pageOpen}>
+      <div className={pageOpen ? "invisible" : ""}>
         <TopBar
           glassBar={glassBar}
           sym={sym}
@@ -343,38 +268,41 @@ export function App() {
         />
       </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="mb-4 rounded-2xl bg-red-100 p-4 text-sm text-red-800 dark:bg-red-950 dark:text-red-200"
-        >
-          Saved data could not be read, so nothing is saved until this is fixed: {error}
-        </p>
-      )}
+      <div ref={sliding}>
+        {error && (
+          <p
+            role="alert"
+            className="mb-4 rounded-2xl bg-red-100 p-4 text-sm text-red-800 dark:bg-red-950 dark:text-red-200"
+          >
+            Saved data could not be read, so nothing is saved until this is fixed: {error}
+          </p>
+        )}
 
-      {/* Keep all views mounted so switching tabs never rebuilds WebGL glass mid-animation. */}
-      <main>
-        <section role="tabpanel" aria-label="Products" hidden={tab !== "products"}>
-          <ProductsView ctx={ctx} />
-        </section>
-        <section role="tabpanel" aria-label="Baskets" hidden={tab !== "baskets"}>
-          <BasketsView ctx={ctx} />
-        </section>
-        <section role="tabpanel" aria-label="Log" hidden={tab !== "log"}>
-          <LogView ctx={ctx} />
-        </section>
-        <section role="tabpanel" aria-label="Stats" hidden={tab !== "stats"}>
-          <StatsView ctx={ctx} />
-        </section>
-        <section role="tabpanel" aria-label="Settings" hidden={tab !== "settings"}>
-          <SettingsView ctx={ctx} onBack={glassBar ? undefined : leaveSettings} />
-        </section>
-      </main>
+        {/* Keep all views mounted so switching tabs never rebuilds WebGL glass mid-animation. */}
+        <main className="relative">
+          <section role="tabpanel" aria-label="Products" hidden={tab !== "products"}>
+            <ProductsView ctx={ctx} />
+          </section>
+          <section role="tabpanel" aria-label="Baskets" hidden={tab !== "baskets"}>
+            <BasketsView ctx={ctx} />
+          </section>
+          <section role="tabpanel" aria-label="Log" hidden={tab !== "log"}>
+            <LogView ctx={ctx} />
+          </section>
+          <section role="tabpanel" aria-label="Stats" hidden={tab !== "stats"}>
+            <StatsView ctx={ctx} />
+          </section>
+          <section role="tabpanel" aria-label="Settings" hidden={tab !== "settings"}>
+            <SettingsView ctx={ctx} onBack={glassBar ? undefined : leaveSettings} />
+          </section>
+        </main>
+      </div>
 
       <ProductViewSheet ctx={ctx} nav={nav} />
       <ProductEditSheet ctx={ctx} nav={nav} />
       <BasketViewSheet ctx={ctx} nav={nav} />
       <BasketEditSheet ctx={ctx} nav={nav} />
+      <EntryViewSheet ctx={ctx} nav={nav} />
       <EntryEditSheet ctx={ctx} nav={nav} />
       <AboutSheet ctx={ctx} nav={nav} />
       <HelpSheet ctx={ctx} nav={nav} />

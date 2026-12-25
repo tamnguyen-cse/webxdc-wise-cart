@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 
 import { type DayEntry, HistoryCalendar } from "@/components/history-calendar";
 import { StatsIcon } from "@/components/icons";
-import { Hint, Panel, Pill, SectionTitle } from "@/components/ui";
+import { Hint, Panel, SectionTitle } from "@/components/ui";
 import { money } from "@/lib/currency";
 import { catColour, productById } from "@/lib/model";
 import type { AppCtx } from "@/lib/nav";
@@ -17,7 +17,7 @@ import {
   spanDays,
 } from "@/lib/stats";
 import { dateOr, plural } from "@/lib/units";
-import { GlassTabs, TAB_HIGHLIGHT, TabHero } from "@/ui";
+import { GlassTabs, Pill, TAB_HIGHLIGHT, TabHero } from "@/ui";
 
 /** Open on the narrowest range that holds the latest logged purchase so Stats opens on data. */
 function defaultRangeFor(latest: string): RangeKey {
@@ -52,7 +52,7 @@ function CategoryBars({
             className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_auto] items-center gap-2.5"
           >
             <span className="min-w-0">
-              <Pill text={r.label} colour={colour} />
+              <Pill colour={colour}>{r.label}</Pill>
             </span>
             <span className="h-2.5 overflow-hidden rounded-full bg-current/6">
               <span
@@ -155,7 +155,7 @@ export function StatsView({ ctx }: { ctx: AppCtx }) {
         key: item.id,
         label: item.label,
         right: money(item.amount, ctx.curPick, ctx.fx),
-        onOpen: () => ctx.go({ kind: "entry-edit", id: item.id }),
+        onOpen: () => ctx.go({ kind: "entry", id: item.id }),
       }));
     }
     return out;
@@ -244,7 +244,7 @@ export function StatsView({ ctx }: { ctx: AppCtx }) {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <strong className="font-semibold">{r.name}</strong>
                       {r.missing > 0 && (
-                        <Pill text={`${plural(r.missing, "line")} unpriced`} colour="orange" />
+                        <Pill colour="orange">{`${plural(r.missing, "line")} unpriced`}</Pill>
                       )}
                     </div>
                     <span className="text-sm tabular-nums">
@@ -259,14 +259,11 @@ export function StatsView({ ctx }: { ctx: AppCtx }) {
                       <>
                         <span>{plural(r.linked, "linked purchase")}</span>
                         {Math.abs(diff) >= 0.005 && (
-                          <Pill
-                            text={
-                              diff > 0
-                                ? `${money(diff, ctx.curPick, ctx.fx)} over plan`
-                                : `${money(-diff, ctx.curPick, ctx.fx)} under plan`
-                            }
-                            colour={diff > 0 ? "orange" : "green"}
-                          />
+                          <Pill colour={diff > 0 ? "orange" : "green"}>
+                            {diff > 0
+                              ? `${money(diff, ctx.curPick, ctx.fx)} over plan`
+                              : `${money(-diff, ctx.curPick, ctx.fx)} under plan`}
+                          </Pill>
                         )}
                       </>
                     )}

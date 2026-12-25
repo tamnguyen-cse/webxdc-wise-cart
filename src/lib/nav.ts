@@ -10,7 +10,8 @@ export type Nav =
   | { kind: "product-edit"; id: string | null; fromView: boolean }
   | { kind: "basket"; id: string }
   | { kind: "basket-edit"; id: string | null; fromView: boolean }
-  | { kind: "entry-edit"; id: string | null }
+  | { kind: "entry"; id: string }
+  | { kind: "entry-edit"; id: string | null; fromView: boolean }
   | { kind: "about" }
   | { kind: "help" }
   | null;

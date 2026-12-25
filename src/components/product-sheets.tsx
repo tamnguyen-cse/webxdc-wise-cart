@@ -1,10 +1,7 @@
 import { useMemo, useState } from "react";
 
-import { ask, confirmArchive, confirmDelete } from "@/components/ask";
 import { ExternalLinkIcon, StarIcon, UndoIcon } from "@/components/icons";
-import { type MoreAction, RecordPage } from "@/components/record-page";
-import { Sheet } from "@/components/sheet";
-import { Banner, BlockTitle, Hint, Pill, Row, Rows, Select, fieldClass } from "@/components/ui";
+import { Banner, Hint } from "@/components/ui";
 import { basisVersionsOf, bestPickOf, offerFor, rankOf, unitPriceOf } from "@/lib/comparison";
 import { money3, perUnit, unitText } from "@/lib/currency";
 import {
@@ -29,7 +26,7 @@ import {
   versionsOf,
   versionsSorted,
 } from "@/lib/model";
-import { type AppCtx, type Nav, useLatest } from "@/lib/nav";
+import { type AppCtx, type Nav } from "@/lib/nav";
 import {
   UNITS,
   UNIT_FULL,
@@ -45,29 +42,26 @@ import {
   uid,
   unitLabel,
 } from "@/lib/units";
-import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
+import {
+  BlockTitle,
+  ChoicePopover,
+  CloseIcon,
+  EditorPage,
+  FIELD,
+  GlassSelect,
+  Pill,
+  RecordPage,
+  Row,
+  Rows,
+  TitleField,
+  confirmDelete,
+} from "@/ui";
 
+const NONE = "__none__";
 const SHORT_UNITS = UNITS.map((u) => ({ value: u, label: unitLabel(u) }));
 const FULL_UNITS = UNITS.map((u) => ({ value: u, label: `${unitLabel(u)} (${UNIT_FULL[u]})` }));
 
-/** Confirm archiving a product and mark it archived. */
-export async function runArchiveProduct(
-  ctx: AppCtx,
-  id: string,
-  onDone?: () => void,
-): Promise<void> {
-  const p = productById(ctx.data, id);
-  if (!p || p.archived) return;
-  if (!(await confirmArchive(p.name || "this product"))) return;
-  ctx.change((draft) => {
-    const target = productById(draft, id);
-    if (target) target.archived = today();
-  });
-  onDone?.();
-  ctx.notify("Product archived");
-}
-
-/** Confirm deleting a product permanently and remove it from state. */
+/** Confirm deleting or archiving a product. */
 export async function runDeleteProduct(
   ctx: AppCtx,
   id: string,
@@ -86,16 +80,37 @@ export async function runDeleteProduct(
     .filter(Boolean)
     .join(" and ");
   const detail =
-    (uses ? `Used by ${uses}. ` : "") +
     `${plural(vars, "variation")}, ${plural(ps, "price")}` +
     (used.length ? ` and ${plural(used.length, "basket line")} go with it.` : " go with it.") +
     (bought ? " Logged purchases stay, unlinked." : "");
 
-  const ok = await confirmDelete(p.name || "this product", !!p.archived, detail);
-  if (!ok) return;
-  ctx.change((draft) => deleteProductFromState(draft, id));
-  onDone?.();
-  ctx.notify("Product deleted");
+  const picked = await confirmDelete({
+    name: p.name || "this product",
+    canArchive: !p.archived,
+    uses: uses || undefined,
+    detail,
+  });
+  if (!picked) return;
+  if (picked === "archive") {
+    ctx.change((draft) => {
+      const target = productById(draft, id);
+      if (target) target.archived = today();
+    });
+    onDone?.();
+    ctx.notify("Product archived");
+  } else {
+    ctx.change((draft) => deleteProductFromState(draft, id));
+    onDone?.();
+    ctx.notify("Product deleted");
+  }
+}
+
+function linkHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "link";
+  }
 }
 
 function PickBanner({ pool, ctx }: { pool: ProductPool; ctx: AppCtx }) {
@@ -169,30 +184,25 @@ function PickBanner({ pool, ctx }: { pool: ProductPool; ctx: AppCtx }) {
   );
 }
 
-/* The page stays open under its editor so Save or Cancel lands back on it. */
-const productPageId = (n: Nav): string | null =>
-  n?.kind === "product" ? n.id : n?.kind === "product-edit" && n.fromView ? n.id : null;
-
 export function ProductViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
-  const id = productPageId(nav);
-  const product: Product | undefined = id ? productById(ctx.data, id) : undefined;
+  if (nav?.kind !== "product") return null;
+  const product: Product | undefined = productById(ctx.data, nav.id);
   const pool = poolOf(ctx.data, product);
+  if (!product || !pool) return null;
+
   const pick = bestPickOf(pool);
-  const ranked = pool ? rankOf(pool) : [];
-  const newestId = pool ? (basisVersionsOf(pool)[0]?.id ?? "") : "";
-  const versions = product ? versionsSorted(versionsOf(ctx.data, product.id)) : [];
-  const prices = product
-    ? pricesOf(ctx.data, product.id).toSorted(
-        (a, b) =>
-          dateOr(b.date).localeCompare(dateOr(a.date)) ||
-          String(a.market || "").localeCompare(String(b.market || "")),
-      )
-    : [];
+  const ranked = rankOf(pool);
+  const newestId = basisVersionsOf(pool)[0]?.id ?? "";
+  const versions = versionsSorted(versionsOf(ctx.data, product.id));
+  const prices = pricesOf(ctx.data, product.id).toSorted(
+    (a, b) =>
+      dateOr(b.date).localeCompare(dateOr(a.date)) ||
+      String(a.market || "").localeCompare(String(b.market || "")),
+  );
   const storeCount = new Set(prices.map((r) => r.market).filter(Boolean)).size;
   const close = () => ctx.go(null);
 
   const restore = () => {
-    if (!product) return;
     ctx.change((draft) => {
       const target = productById(draft, product.id);
       if (target) delete target.archived;
@@ -200,230 +210,181 @@ export function ProductViewSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
     ctx.notify("Product restored");
   };
 
-  const main = !product ? null : product.archived ? (
-    <GlassButton material="tinted" className={TINTED} onClick={restore}>
-      Restore
-    </GlassButton>
-  ) : (
-    <GlassButton
-      material="tinted"
-      className={TINTED}
-      onClick={() => ctx.go({ kind: "product-edit", id: product.id, fromView: true })}
-    >
-      Edit
-    </GlassButton>
-  );
-
-  const more: MoreAction[] = !product
-    ? []
-    : product.archived
-      ? [
-          {
-            label: "Delete Forever",
-            run: () => void runDeleteProduct(ctx, product.id, close),
-            destructive: true,
-          },
-        ]
-      : [
-          { label: "Archive", run: () => void runArchiveProduct(ctx, product.id, close) },
-          {
-            label: "Delete",
-            run: () => void runDeleteProduct(ctx, product.id, close),
-            destructive: true,
-          },
-        ];
-
   return (
     <RecordPage
-      open={!!product}
-      crumb="Products"
-      title={product?.name || "Untitled product"}
-      main={main}
-      more={more}
+      crumb={product.archived ? "Products / Archive" : "Products"}
+      title={product.name || "Untitled product"}
+      onDelete={() => void runDeleteProduct(ctx, product.id, close)}
       onClose={close}
+      {...(product.archived
+        ? { onRestore: restore }
+        : {
+            onEdit: () => ctx.go({ kind: "product-edit", id: product.id, fromView: true }),
+          })}
     >
-      {product && pool && (
-        <>
-          {product.archived && (
-            <Banner>
-              <Pill text={`Archived ${product.archived}`} colour="gray" /> Hidden from lists and new
-              use. Restore it to edit or use it again.
-            </Banner>
-          )}
+      {product.archived && (
+        <Banner>
+          <Pill colour="gray">{`Archived ${product.archived}`}</Pill> Hidden from lists and new use.
+          Restore it to edit or use it again.
+        </Banner>
+      )}
 
-          <Rows>
-            <Row label="Category">
-              {product.category ? (
-                <Pill text={product.category} colour={catColour(ctx.data, product.category)} />
-              ) : (
-                <span className="opacity-45">None</span>
-              )}
-            </Row>
-            <Row label="Unit">
-              <span>
-                {unitLabel(product.unit)} ({perUnit(product.unit, ctx.curPick, ctx.fx)})
-              </span>
-            </Row>
-            <Row label="Usually bought">
-              {toNum(product.amount) > 0 ? (
-                <span>{packText(product.amount, product.unit)}</span>
-              ) : (
-                <span className="opacity-45">None</span>
-              )}
-            </Row>
-            <Row label="Prices">
-              {prices.length ? (
-                <span>
-                  {plural(variationsOf(ctx.data, product.id).length, "variation")} ·{" "}
-                  {plural(prices.length, "price")} · {plural(storeCount, "store")}
-                </span>
-              ) : (
-                <span className="opacity-45">None</span>
-              )}
-            </Row>
-            {product.link && (
-              <Row label="Link">
-                <a
-                  href={product.link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-[#3291FF] hover:underline [&>svg]:size-3.5"
-                >
-                  <ExternalLinkIcon />
-                  Open link
-                </a>
-              </Row>
-            )}
-            <Row label="Updated">
-              <span>{product.updated || "—"}</span>
-            </Row>
-          </Rows>
-
-          <BlockTitle hint={pick ? undefined : "nothing comparable yet"}>What to buy</BlockTitle>
-          <PickBanner pool={pool} ctx={ctx} />
-
-          {ranked.length > 0 && (
-            <>
-              <BlockTitle hint={plural(ranked.length, "pack")}>Variations</BlockTitle>
-              <Rows>
-                {ranked.map((r) => {
-                  const v = r.variation;
-                  const isPick = pick && pick.variation.id === v.id;
-                  const isCheapest =
-                    (isPick && pick.isCheapest) ||
-                    (pick?.cheapest && pick.cheapest.variation.id === v.id);
-                  return (
-                    <div
-                      key={v.id}
-                      className="flex items-start justify-between gap-3 border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium">
-                          {v.name || "(untitled)"}{" "}
-                          {v.brand && <span className="text-neutral-500">({v.brand})</span>}
-                        </p>
-                        {r.offer ? (
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
-                            <span>
-                              {packText(r.offer.row.pack, r.offer.row.unit)} at{" "}
-                              {r.offer.row.market || "—"}
-                              {dateOr(r.offer.row.date) ? `, ${dateOr(r.offer.row.date)}` : ""}
-                            </span>
-                            {isCheapest && (
-                              <span
-                                title="Cheapest"
-                                className="inline-flex items-center text-amber-500 [&>svg]:size-3.5"
-                              >
-                                <StarIcon />
-                              </span>
-                            )}
-                            {isPick && !pick.isCheapest && <Pill text="pinned" colour="blue" />}
-                            {r.offer.version !== newestId && (
-                              <Pill text="older version" colour="gray" />
-                            )}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-neutral-500">No comparable price</p>
-                        )}
-                      </div>
-                      <span className="shrink-0 font-semibold tabular-nums">
-                        {r.offer && r.unitPrice !== null
-                          ? unitText(r.unitPrice, r.offer.row.unit, ctx.curPick, ctx.fx)
-                          : "—"}
-                      </span>
-                    </div>
-                  );
-                })}
-              </Rows>
-            </>
-          )}
-
-          {versions.length > 0 && (
-            <>
-              <BlockTitle hint="newest compared">Versions</BlockTitle>
-              <Rows>
-                {versions.map((v, i) => (
-                  <div
-                    key={v.id}
-                    className="flex items-center justify-between gap-3 border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium">{v.label || "Version"}</span>
-                        {i === 0 && <Pill text="newest" colour="blue" />}
-                      </div>
-                      {v.notes && <p className="text-xs text-neutral-500">{v.notes}</p>}
-                    </div>
-                    <span className="shrink-0 text-xs text-neutral-500 tabular-nums">
-                      {dateOr(v.date) || "no date"}
-                    </span>
-                  </div>
-                ))}
-              </Rows>
-            </>
-          )}
-
-          <BlockTitle hint={prices.length ? "newest first" : "none yet"}>Prices</BlockTitle>
-          {prices.length === 0 ? (
-            <Hint>No prices recorded yet.</Hint>
+      <Rows>
+        <Row label="Category">
+          {product.category ? (
+            <Pill colour={catColour(ctx.data, product.category)}>{product.category}</Pill>
           ) : (
-            <Rows>
-              {prices.map((r) => {
-                const v = variationsOf(ctx.data, product.id).find((x) => x.id === r.variation);
-                const ver = versionsOf(ctx.data, product.id).find((x) => x.id === r.version);
-                const up = unitPriceOf(r);
-                const bits = [
-                  v?.name || "(variation removed)",
-                  `${packText(r.pack, r.unit)} for ${money3(r.price, ctx.curPick, ctx.fx)}`,
-                ];
-                if (ver) bits.push(ver.label || "version");
-                if (r.notes) bits.push(r.notes);
-                return (
-                  <div
-                    key={r.id}
-                    className="flex items-start justify-between gap-3 border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-medium">
-                        {dateOr(r.date) || "no date"} · {r.market || "no store"}
-                      </p>
-                      <p className="text-xs text-neutral-500">{bits.join(" · ")}</p>
-                    </div>
-                    <span className="shrink-0 font-semibold tabular-nums">
-                      {up === null ? "—" : unitText(up, r.unit, ctx.curPick, ctx.fx)}
-                    </span>
-                  </div>
-                );
-              })}
-            </Rows>
+            ""
           )}
+        </Row>
+        <Row label="Unit">
+          {unitLabel(product.unit)} ({perUnit(product.unit, ctx.curPick, ctx.fx)})
+        </Row>
+        <Row label="Usually bought">
+          {toNum(product.amount) > 0 ? packText(product.amount, product.unit) : ""}
+        </Row>
+        <Row label="Prices">
+          {prices.length
+            ? `${plural(variationsOf(ctx.data, product.id).length, "variation")} · ${plural(prices.length, "price")} · ${plural(storeCount, "store")}`
+            : ""}
+        </Row>
+        {product.link && (
+          <Row label="Link">
+            <a
+              href={product.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-[#3291FF] hover:underline [&>svg]:size-3.5"
+            >
+              <ExternalLinkIcon />
+              {linkHost(product.link)}
+            </a>
+          </Row>
+        )}
+        <Row label="Updated">{product.updated || ""}</Row>
+      </Rows>
 
-          {product.notes && (
-            <>
-              <BlockTitle>Notes</BlockTitle>
-              <p className="px-1 whitespace-pre-line">{product.notes}</p>
-            </>
-          )}
+      <BlockTitle>What to buy</BlockTitle>
+      <PickBanner pool={pool} ctx={ctx} />
+
+      {ranked.length > 0 && (
+        <>
+          <BlockTitle>{`Variations (${ranked.length})`}</BlockTitle>
+          <Rows>
+            {ranked.map((r) => {
+              const v = r.variation;
+              const isPick = pick && pick.variation.id === v.id;
+              const isCheapest =
+                (isPick && pick.isCheapest) ||
+                (pick?.cheapest && pick.cheapest.variation.id === v.id);
+              return (
+                <div
+                  key={v.id}
+                  className="flex items-start justify-between gap-3 border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      {v.name || "(untitled)"}{" "}
+                      {v.brand && <span className="text-neutral-500">({v.brand})</span>}
+                    </p>
+                    {r.offer ? (
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
+                        <span>
+                          {packText(r.offer.row.pack, r.offer.row.unit)} at{" "}
+                          {r.offer.row.market || "—"}
+                          {dateOr(r.offer.row.date) ? `, ${dateOr(r.offer.row.date)}` : ""}
+                        </span>
+                        {isCheapest && (
+                          <span
+                            title="Cheapest"
+                            className="inline-flex items-center text-amber-500 [&>svg]:size-3.5"
+                          >
+                            <StarIcon />
+                          </span>
+                        )}
+                        {isPick && !pick.isCheapest && <Pill colour="blue">pinned</Pill>}
+                        {r.offer.version !== newestId && <Pill colour="gray">older version</Pill>}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-neutral-500">No comparable price</p>
+                    )}
+                  </div>
+                  <span className="shrink-0 font-semibold tabular-nums">
+                    {r.offer && r.unitPrice !== null
+                      ? unitText(r.unitPrice, r.offer.row.unit, ctx.curPick, ctx.fx)
+                      : "—"}
+                  </span>
+                </div>
+              );
+            })}
+          </Rows>
+        </>
+      )}
+
+      {versions.length > 0 && (
+        <>
+          <BlockTitle>Versions</BlockTitle>
+          <Rows>
+            {versions.map((v, i) => (
+              <div
+                key={v.id}
+                className="flex items-center justify-between gap-3 border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium">{v.label || "Version"}</span>
+                    {i === 0 && <Pill colour="blue">newest</Pill>}
+                  </div>
+                  {v.notes && <p className="text-xs text-neutral-500">{v.notes}</p>}
+                </div>
+                <span className="shrink-0 text-xs text-neutral-500 tabular-nums">
+                  {dateOr(v.date) || "no date"}
+                </span>
+              </div>
+            ))}
+          </Rows>
+        </>
+      )}
+
+      <BlockTitle>{prices.length ? `Prices (${prices.length})` : "Prices"}</BlockTitle>
+      {prices.length === 0 ? (
+        <Hint>No prices recorded yet.</Hint>
+      ) : (
+        <Rows>
+          {prices.map((r) => {
+            const v = variationsOf(ctx.data, product.id).find((x) => x.id === r.variation);
+            const ver = versionsOf(ctx.data, product.id).find((x) => x.id === r.version);
+            const up = unitPriceOf(r);
+            const bits = [
+              v?.name || "(variation removed)",
+              `${packText(r.pack, r.unit)} for ${money3(r.price, ctx.curPick, ctx.fx)}`,
+            ];
+            if (ver) bits.push(ver.label || "version");
+            if (r.notes) bits.push(r.notes);
+            return (
+              <div
+                key={r.id}
+                className="flex items-start justify-between gap-3 border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    {dateOr(r.date) || "no date"} · {r.market || "no store"}
+                  </p>
+                  <p className="text-xs text-neutral-500">{bits.join(" · ")}</p>
+                </div>
+                <span className="shrink-0 font-semibold tabular-nums">
+                  {up === null ? "—" : unitText(up, r.unit, ctx.curPick, ctx.fx)}
+                </span>
+              </div>
+            );
+          })}
+        </Rows>
+      )}
+
+      {product.notes && (
+        <>
+          <BlockTitle>Notes</BlockTitle>
+          <p className="px-1 whitespace-pre-line">{product.notes}</p>
         </>
       )}
     </RecordPage>
@@ -472,12 +433,12 @@ function LinkField({
             }
           }}
           placeholder="https://…"
-          className={`${fieldClass} flex-1`}
+          className={`${FIELD} flex-1`}
         />
         <button
           type="button"
           onClick={onCommit}
-          className="h-10 rounded-xl bg-current/10 px-3 text-sm font-medium"
+          className="h-10 shrink-0 rounded-xl bg-current/10 px-3 text-sm font-medium"
         >
           Set
         </button>
@@ -489,7 +450,7 @@ function LinkField({
       <button
         type="button"
         onClick={onStartEdit}
-        className="h-9 rounded-full bg-current/8 px-3.5 text-sm font-medium"
+        className="h-10 shrink-0 rounded-full bg-current/8 px-3.5 text-sm font-medium"
       >
         + Add link
       </button>
@@ -504,14 +465,14 @@ function LinkField({
         className="inline-flex items-center gap-1 text-sm font-medium text-[#3291FF] hover:underline [&>svg]:size-3.5"
       >
         <ExternalLinkIcon />
-        Link
+        {linkHost(link)}
       </a>
       <button
         type="button"
         onClick={onStartEdit}
         className="h-8 rounded-full bg-current/8 px-3 text-xs font-medium"
       >
-        Edit
+        Change
       </button>
       <button
         type="button"
@@ -548,7 +509,7 @@ function VariationCard({
   const cheapest = !pinned && cheapestId === v.id;
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-current/5 p-3">
+    <div className="flex flex-col gap-2 rounded-2xl bg-white p-3 shadow-xs dark:bg-neutral-900">
       <div className="flex items-center gap-2">
         <input
           aria-label="Variation name"
@@ -556,43 +517,42 @@ function VariationCard({
           value={v.name}
           onChange={(e) => onChange({ name: e.target.value })}
           placeholder="Pack name (e.g. Pirkka 1 l)"
-          className={`${fieldClass} flex-1`}
+          className={`${FIELD} flex-1`}
         />
         <button
           type="button"
           aria-label={`Remove ${v.name || "variation"}`}
           onClick={onRemove}
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-current/8 text-sm"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-current/8 [&_svg]:size-4"
         >
-          ✕
+          <CloseIcon />
         </button>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_5rem_4.75rem] gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <input
           aria-label="Brand"
           type="text"
           value={v.brand}
           onChange={(e) => onChange({ brand: e.target.value })}
           placeholder="Brand"
-          className={fieldClass}
+          className={`${FIELD} min-w-28 flex-1`}
         />
         <input
           aria-label="Pack size"
-          type="number"
-          step="any"
-          min="0"
+          type="text"
+          inputMode="decimal"
           value={v.pack}
           onChange={(e) => onChange({ pack: e.target.value })}
           placeholder="1"
-          className={`${fieldClass} text-right tabular-nums`}
+          className={`${FIELD} w-20 text-right tabular-nums`}
         />
-        <Select
+        <GlassSelect
           label="Pack unit"
           value={v.unit}
-          onChange={(val) => onChange({ unit: (normUnit(val) || "piece") as Unit })}
+          onValueChange={(val) => onChange({ unit: (normUnit(val) || "piece") as Unit })}
           options={SHORT_UNITS}
-          className="w-full"
+          className="w-24"
         />
       </div>
 
@@ -645,7 +605,7 @@ function VersionCard({
   onRemove: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-current/5 p-3">
+    <div className="flex flex-col gap-2 rounded-2xl bg-white p-3 shadow-xs dark:bg-neutral-900">
       <div className="flex items-center gap-2">
         <input
           aria-label="Version label"
@@ -653,25 +613,25 @@ function VersionCard({
           value={v.label}
           onChange={(e) => onChange({ label: e.target.value })}
           placeholder="e.g. 2026 recipe"
-          className={`${fieldClass} flex-1`}
+          className={`${FIELD} flex-1`}
         />
-        {isNewest && <Pill text="newest" colour="blue" />}
+        {isNewest && <Pill colour="blue">newest</Pill>}
         <button
           type="button"
           aria-label={`Remove ${v.label || "version"}`}
           onClick={onRemove}
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-current/8 text-sm"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-current/8 [&_svg]:size-4"
         >
-          ✕
+          <CloseIcon />
         </button>
       </div>
-      <div className="grid grid-cols-[8.75rem_minmax(0,1fr)] gap-2">
+      <div className="grid grid-cols-[9.5rem_minmax(0,1fr)] gap-2">
         <input
           aria-label="Version date"
           type="date"
           value={v.date}
           onChange={(e) => onChange({ date: e.target.value })}
-          className={fieldClass}
+          className={FIELD}
         />
         <input
           aria-label="What changed"
@@ -679,7 +639,7 @@ function VersionCard({
           value={v.notes}
           onChange={(e) => onChange({ notes: e.target.value })}
           placeholder="What changed"
-          className={fieldClass}
+          className={FIELD}
         />
       </div>
     </div>
@@ -711,7 +671,7 @@ function PriceCard({
   const off = up !== null && baseUnit(r.unit) !== fam;
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-current/5 p-3">
+    <div className="flex flex-col gap-2 rounded-2xl bg-white p-3 shadow-xs dark:bg-neutral-900">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold tabular-nums">
           {up === null ? (
@@ -733,36 +693,36 @@ function PriceCard({
           type="button"
           aria-label="Remove price"
           onClick={onRemove}
-          className="grid size-8 shrink-0 place-items-center rounded-full bg-current/8 text-xs"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-current/8 [&_svg]:size-4"
         >
-          ✕
+          <CloseIcon />
         </button>
       </div>
 
-      <Select
+      <GlassSelect
         label="Variation"
-        value={r.variation}
-        onChange={onPickVariation}
+        value={r.variation || NONE}
+        onValueChange={(val) => onPickVariation(!val || val === NONE ? "" : val)}
         options={varOpts}
         className="w-full"
       />
       {hasVersions && (
-        <Select
+        <GlassSelect
           label="Version"
-          value={r.version}
-          onChange={(version) => onChange({ version })}
+          value={r.version || NONE}
+          onValueChange={(val) => onChange({ version: !val || val === NONE ? "" : val })}
           options={verOpts}
           className="w-full"
         />
       )}
 
-      <div className="grid grid-cols-[8.75rem_minmax(0,1fr)] gap-2">
+      <div className="grid grid-cols-[9.5rem_minmax(0,1fr)] gap-2">
         <input
           aria-label="Price date"
           type="date"
           value={r.date}
           onChange={(e) => onChange({ date: e.target.value })}
-          className={fieldClass}
+          className={FIELD}
         />
         <input
           aria-label="Store"
@@ -771,38 +731,39 @@ function PriceCard({
           value={r.market}
           onChange={(e) => onChange({ market: e.target.value })}
           placeholder="Store"
-          className={fieldClass}
+          className={FIELD}
         />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_4.75rem_minmax(0,1fr)] gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <input
           aria-label="Pack amount"
-          type="number"
-          step="any"
-          min="0"
+          type="text"
+          inputMode="decimal"
           value={r.pack}
           onChange={(e) => onChange({ pack: e.target.value })}
           placeholder="Pack"
-          className={`${fieldClass} text-right tabular-nums`}
+          className={`${FIELD} w-20 text-right tabular-nums`}
         />
-        <Select
+        <GlassSelect
           label="Price unit"
           value={r.unit}
-          onChange={(val) => onChange({ unit: (normUnit(val) || "piece") as Unit })}
+          onValueChange={(val) => onChange({ unit: (normUnit(val) || "piece") as Unit })}
           options={SHORT_UNITS}
-          className="w-full"
+          className="w-24"
         />
-        <input
-          aria-label="Paid in euro"
-          type="number"
-          step="0.01"
-          min="0"
-          value={r.price}
-          onChange={(e) => onChange({ price: e.target.value })}
-          placeholder="€ 0.00"
-          className={`${fieldClass} text-right tabular-nums`}
-        />
+        <div className="flex min-w-24 flex-1 items-center gap-1">
+          <input
+            aria-label="Paid in euro"
+            type="text"
+            inputMode="decimal"
+            value={r.price}
+            onChange={(e) => onChange({ price: e.target.value })}
+            placeholder="0.00"
+            className={`${FIELD} flex-1 text-right tabular-nums`}
+          />
+          <span className="shrink-0 text-sm text-neutral-500">€</span>
+        </div>
       </div>
 
       <input
@@ -811,32 +772,28 @@ function PriceCard({
         value={r.notes}
         onChange={(e) => onChange({ notes: e.target.value })}
         placeholder="Note (offer, club price…)"
-        className={`${fieldClass} w-full`}
+        className={`${FIELD} w-full`}
       />
     </div>
   );
 }
 
-export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "product-edit" ? n : null));
-  const [forNav, setForNav] = useState(value);
-  const [draft, setDraft] = useState<ProductDraft>(() => productToDraft(ctx.data, value?.id ?? ""));
-  const [stamp, setStamp] = useState(() => JSON.stringify(productShape(draft)));
+function ProductEditor({
+  ctx,
+  id,
+  fromView,
+}: {
+  ctx: AppCtx;
+  id: string | null;
+  fromView: boolean;
+}) {
+  const [draft, setDraft] = useState<ProductDraft>(() => productToDraft(ctx.data, id ?? ""));
+  const [stamp] = useState(() => JSON.stringify(productShape(draft)));
   const [editingLink, setEditingLink] = useState(false);
   const [linkInput, setLinkInput] = useState(draft.link);
   const [tried, setTried] = useState(false);
 
-  if (value !== forNav) {
-    const fresh = productToDraft(ctx.data, value?.id ?? "");
-    setForNav(value);
-    setDraft(fresh);
-    setStamp(JSON.stringify(productShape(fresh)));
-    setEditingLink(false);
-    setLinkInput(fresh.link);
-    setTried(false);
-  }
-
-  const saved = value?.id ? productById(ctx.data, value.id) : undefined;
+  const saved = id ? productById(ctx.data, id) : undefined;
   const effectiveLink = editingLink ? normalizeUrl(linkInput) : draft.link;
   const dirty = useMemo(
     () => JSON.stringify(productShape({ ...draft, link: effectiveLink })) !== stamp,
@@ -846,7 +803,15 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
 
   const pool = useMemo(() => draftPool(draft), [draft]);
   const pick = useMemo(() => bestPickOf(pool), [pool]);
-  const cats = useMemo(() => categories(ctx.data), [ctx.data]);
+  const catOptions = useMemo(() => {
+    const names = categories(ctx.data);
+    if (draft.category && !names.includes(draft.category)) names.push(draft.category);
+    return [
+      { value: NONE, label: "None", colour: "gray" as const },
+      ...names.map((c) => ({ value: c, label: c, colour: catColour(ctx.data, c) })),
+    ];
+  }, [ctx.data, draft.category]);
+  const useCatSelect = catOptions.length > 10;
   const storeOptions = useMemo(() => markets(ctx.data), [ctx.data]);
   const newestVersionId = useMemo(
     () => versionsSorted(draft.versions)[0]?.id ?? "",
@@ -858,33 +823,23 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
     return up !== null && baseUnit(r.unit) !== fam;
   });
 
-  const save = () => {
-    setTried(true);
-    if (problem) throw new Error(problem);
-    const finalDraft = { ...draft, link: effectiveLink };
-    if (JSON.stringify(productShape(finalDraft)) !== stamp) {
-      ctx.change((state) => commitProduct(state, finalDraft));
-      ctx.notify(saved ? "Product saved" : "Product added");
-    }
-  };
-
   const onClose = () => {
-    if (value?.fromView && saved) ctx.go({ kind: "product", id: saved.id });
+    if (fromView && saved) ctx.go({ kind: "product", id: saved.id });
     else ctx.go(null);
   };
 
-  const removeVariation = async (vid: string) => {
-    const v = draft.variations.find((x) => x.id === vid);
-    if (!v) return;
-    const n = draft.prices.filter((r) => r.variation === vid).length;
-    if (n > 0) {
-      const ok = await ask(
-        `Remove “${v.name.trim() || "this variation"}”?`,
-        `${plural(n, "price")} recorded for it go too.`,
-        "Remove",
-      );
-      if (!ok) return;
+  const save = () => {
+    setTried(true);
+    if (problem) return;
+    const finalDraft = { ...draft, link: effectiveLink };
+    if (dirty) {
+      ctx.change((state) => commitProduct(state, finalDraft));
+      ctx.notify(saved ? "Product saved" : "Product added");
     }
+    onClose();
+  };
+
+  const removeVariation = (vid: string) => {
     setDraft((prev) => ({
       ...prev,
       variations: prev.variations.filter((x) => x.id !== vid),
@@ -893,18 +848,7 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
     }));
   };
 
-  const removeVersion = async (rid: string) => {
-    const v = draft.versions.find((x) => x.id === rid);
-    if (!v) return;
-    const n = draft.prices.filter((r) => r.version === rid).length;
-    if (n > 0) {
-      const ok = await ask(
-        `Remove version “${v.label.trim() || dateOr(v.date) || "this version"}”?`,
-        `Its ${plural(n, "price")} stay on “no version”.`,
-        "Remove",
-      );
-      if (!ok) return;
-    }
+  const removeVersion = (rid: string) => {
     setDraft((prev) => ({
       ...prev,
       versions: prev.versions.filter((x) => x.id !== rid),
@@ -920,9 +864,9 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
           label:
             v.name.trim() + (numOrEmpty(v.pack) !== "" ? ` (${packText(v.pack, v.unit)})` : ""),
         }))
-    : [{ value: "", label: "— add a variation first —" }];
+    : [{ value: NONE, label: "— add a variation first —" }];
   const verSelectOpts = [
-    { value: "", label: "— no version —" },
+    { value: NONE, label: "— no version —" },
     ...versionsSorted(draft.versions).map((v) => ({
       value: v.id,
       label: (v.label.trim() || "version") + (dateOr(v.date) ? ` · ${dateOr(v.date)}` : ""),
@@ -930,72 +874,49 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
   ];
 
   return (
-    <Sheet
-      open={open}
+    <EditorPage
+      crumb={saved ? "Products / Edit" : "Products / New"}
       dirty={dirty}
-      title={saved ? "Edit Product" : "New Product"}
+      onSave={save}
       onClose={onClose}
-      footer={
-        <>
-          <GlassDialogClose>Cancel</GlassDialogClose>
-          <GlassDialogClose variant="solid" value="save" action={save}>
-            Save
-          </GlassDialogClose>
-        </>
-      }
     >
-      <datalist id="wc-cat-options">
-        {cats.map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
       <datalist id="wc-market-options">
         {storeOptions.map((m) => (
           <option key={m} value={m} />
         ))}
       </datalist>
 
-      <input
-        aria-label="Product name"
-        type="text"
+      <TitleField
         value={draft.name}
-        onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
-        placeholder="Product name (e.g. Oat milk)"
-        className={`${fieldClass} h-12 w-full text-[17px] font-semibold`}
+        placeholder="New product"
+        error={tried && problem ? problem : undefined}
+        onChange={(name) => setDraft((prev) => ({ ...prev, name }))}
       />
 
       <Rows>
-        <Row label="Category">
-          <input
-            aria-label="Category"
-            type="text"
-            list="wc-cat-options"
-            value={draft.category}
-            onChange={(e) => setDraft((prev) => ({ ...prev, category: e.target.value }))}
-            placeholder="e.g. Dairy"
-            className={`${fieldClass} w-44 text-right`}
-          />
-        </Row>
-        <Row label="Unit">
-          <Select
-            label="Unit"
-            value={draft.unit}
-            onChange={(v) => setDraft((prev) => ({ ...prev, unit: normUnit(v) || "piece" }))}
-            options={FULL_UNITS}
-            className="w-44"
-          />
-        </Row>
+        {!useCatSelect && (
+          <Row label="Category">
+            <ChoicePopover
+              title="Category"
+              value={draft.category || NONE}
+              options={catOptions}
+              onChange={(val) =>
+                setDraft((prev) => ({ ...prev, category: val === NONE ? "" : val }))
+              }
+            />
+          </Row>
+        )}
         <Row label="Usually bought">
           <input
             aria-label="Usually bought"
-            type="number"
-            step="any"
-            min="0"
+            type="text"
+            inputMode="decimal"
             value={draft.amount}
             onChange={(e) => setDraft((prev) => ({ ...prev, amount: e.target.value }))}
             placeholder="1"
-            className={`${fieldClass} w-28 text-right tabular-nums`}
+            className={`${FIELD} w-28 text-right tabular-nums`}
           />
+          <span className="shrink-0 text-sm text-neutral-500">{unitLabel(draft.unit)}</span>
         </Row>
         <Row label="Link">
           <LinkField
@@ -1025,10 +946,35 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
         </Row>
       </Rows>
 
+      {useCatSelect && (
+        <>
+          <BlockTitle>Category</BlockTitle>
+          <GlassSelect
+            label="Category"
+            search="Search categories…"
+            value={draft.category || NONE}
+            onValueChange={(val) =>
+              setDraft((prev) => ({ ...prev, category: !val || val === NONE ? "" : val }))
+            }
+            options={catOptions.map((o) => ({ value: o.value, label: o.label }))}
+            className="w-full"
+          />
+        </>
+      )}
+
+      <BlockTitle>Unit</BlockTitle>
+      <GlassSelect
+        label="Unit"
+        value={draft.unit}
+        onValueChange={(v) => setDraft((prev) => ({ ...prev, unit: normUnit(v) || "piece" }))}
+        options={FULL_UNITS}
+        className="w-full"
+      />
+
       <BlockTitle>What to buy</BlockTitle>
       <PickBanner pool={pool} ctx={ctx} />
 
-      <BlockTitle hint="one row per buyable pack">Variations</BlockTitle>
+      <BlockTitle>Variations</BlockTitle>
       {draft.variations.length === 0 ? (
         <Hint>None yet — add store brands, other brands, or pack sizes to compare.</Hint>
       ) : (
@@ -1048,7 +994,7 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
                 }))
               }
               onPin={(best) => setDraft((prev) => ({ ...prev, best }))}
-              onRemove={() => void removeVariation(v.id)}
+              onRemove={() => removeVariation(v.id)}
             />
           ))}
         </div>
@@ -1072,12 +1018,12 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
             ],
           }))
         }
-        className="h-10 w-fit rounded-full bg-current/8 px-4 text-sm font-medium"
+        className="h-10 w-fit shrink-0 whitespace-nowrap rounded-full bg-current/8 px-4 text-sm font-medium"
       >
         + Add variation
       </button>
 
-      <BlockTitle hint="receipts, newest first">Prices</BlockTitle>
+      <BlockTitle>Prices</BlockTitle>
       {draft.prices.length === 0 ? (
         <Hint>No prices yet — record pack, store, date, and euro price.</Hint>
       ) : (
@@ -1158,12 +1104,12 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
             };
           })
         }
-        className="h-10 w-fit rounded-full bg-current/8 px-4 text-sm font-medium"
+        className="h-10 w-fit shrink-0 whitespace-nowrap rounded-full bg-current/8 px-4 text-sm font-medium"
       >
         + Add price
       </button>
 
-      <BlockTitle hint="reformulations or pack changes">Versions</BlockTitle>
+      <BlockTitle>Versions</BlockTitle>
       {draft.versions.length > 0 && (
         <div className="flex flex-col gap-2">
           {draft.versions.map((v) => (
@@ -1177,7 +1123,7 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
                   versions: prev.versions.map((x) => (x.id === v.id ? { ...x, ...patch } : x)),
                 }))
               }
-              onRemove={() => void removeVersion(v.id)}
+              onRemove={() => removeVersion(v.id)}
             />
           ))}
         </div>
@@ -1193,7 +1139,7 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
             ],
           }))
         }
-        className="h-10 w-fit rounded-full bg-current/8 px-4 text-sm font-medium"
+        className="h-10 w-fit shrink-0 whitespace-nowrap rounded-full bg-current/8 px-4 text-sm font-medium"
       >
         + Add version
       </button>
@@ -1204,15 +1150,21 @@ export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
         rows={3}
         value={draft.notes}
         onChange={(e) => setDraft((prev) => ({ ...prev, notes: e.target.value }))}
-        placeholder="Brand notes, what to check next time…"
-        className={`${fieldClass} h-auto w-full py-2`}
+        placeholder="Add notes…"
+        className="w-full rounded-2xl bg-white p-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[#3291FF] dark:bg-neutral-900"
       />
+    </EditorPage>
+  );
+}
 
-      {tried && problem && (
-        <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
-          {problem}
-        </p>
-      )}
-    </Sheet>
+export function ProductEditSheet({ ctx, nav }: { ctx: AppCtx; nav: Nav }) {
+  if (nav?.kind !== "product-edit") return null;
+  return (
+    <ProductEditor
+      key={`${nav.id ?? "new"}-${nav.fromView}`}
+      ctx={ctx}
+      id={nav.id}
+      fromView={nav.fromView}
+    />
   );
 }

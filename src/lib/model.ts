@@ -1,29 +1,15 @@
 import { CUR_KEY, FX_KEY } from "@/lib/currency";
 import { dateOr, normUnit, numOrEmpty, today, uid, type Unit } from "@/lib/units";
+import { type Colour, COLOURS, colourOf } from "@/ui/colours";
+
+export { type Colour, COLOURS, colourOf };
 
 export const STORAGE_KEY = "wise-cart-v1";
 export const COLS_KEY = "wise-cart-cols";
 export const THEME_KEY = "wise-cart-theme";
 export const APP_KEYS = [STORAGE_KEY, COLS_KEY, THEME_KEY, CUR_KEY, FX_KEY] as const;
 
-export const COLOURS = [
-  "gray",
-  "brown",
-  "orange",
-  "yellow",
-  "green",
-  "cyan",
-  "blue",
-  "purple",
-  "pink",
-  "red",
-] as const;
-export type Colour = (typeof COLOURS)[number];
-
 const PILL_COLOURS: Colour[] = ["gray", "blue", "green", "purple", "orange", "red", "yellow"];
-
-export const colourOf = (c: unknown): Colour =>
-  COLOURS.includes(c as Colour) ? (c as Colour) : "gray";
 
 export function hashColour(text: string): Colour {
   const s = String(text || "");

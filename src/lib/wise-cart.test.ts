@@ -660,7 +660,7 @@ describe("state, migrations, drafts, and currency", () => {
     expect(normed.variations[0].unit).toBe("kg");
     expect(normed.prices[0].unit).toBe("kg");
     expect(normed.settings.categories).toEqual([{ name: "X", color: "gray" }]);
-    expect(COLOURS).toHaveLength(10);
+    expect(COLOURS).toHaveLength(12);
 
     listCategory(state, "Bakery", "");
     expect(catNames(state)).toContain("Bakery");

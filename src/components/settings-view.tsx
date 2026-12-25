@@ -1,34 +1,30 @@
 import { type ReactNode, useState } from "react";
 
-import { ask, tell } from "@/components/ask";
 import { BackupIcon, BoxIcon, HelpIcon, RestoreIcon } from "@/components/icons";
 import { APP_VERSION } from "@/components/info-sheets";
-import { Hint, Panel, Pill, SectionTitle, SheetBody, fieldClass } from "@/components/ui";
+import { Hint, Panel, SectionTitle } from "@/components/ui";
 import { type CurCode, fxStatus } from "@/lib/currency";
-import { APP_KEYS, COLOURS, type Colour, THEME_KEY, isData, upgrade } from "@/lib/model";
+import { APP_KEYS, COLOURS, THEME_KEY, isData, upgrade } from "@/lib/model";
 import type { AppCtx } from "@/lib/nav";
 import { plural, today } from "@/lib/units";
 import { pickJsonFile, shareFile } from "@/lib/webxdc";
 import {
   BackIcon,
   ChevronIcon,
+  FIELD,
   GlassActionButton,
   GlassButton,
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogFooter,
-  GlassDialogTitle,
   GlassSlideToConfirm,
   GlassTabs,
-  PANE_GLASS,
-  PANE_PLACE,
+  Pill,
   THEMES,
   TINTED,
   type Theme,
+  ValueDialog,
+  ask,
   chooseTheme,
   currentTheme,
-  useBackScreen,
+  tell,
 } from "@/ui";
 
 const STORAGE_QUOTA = 5 * 1024 * 1024;
@@ -81,88 +77,6 @@ function categoryUsage(ctx: AppCtx, name: string): number {
   );
 }
 
-function CategoryValueSheet({
-  ctx,
-  targetName,
-  onClose,
-}: {
-  ctx: AppCtx;
-  targetName: string | null;
-  onClose: () => void;
-}) {
-  const [last, setLast] = useState(targetName);
-  if (targetName && targetName !== last) setLast(targetName);
-  const shown = targetName ?? last;
-  const cat = shown ? ctx.data.settings.categories.find((x) => x.name === shown) : undefined;
-  useBackScreen(!!targetName && !!cat, onClose);
-
-  const setColor = (color: Colour) => {
-    if (!shown) return;
-    ctx.change((draft) => {
-      const item = draft.settings.categories.find((x) => x.name === shown);
-      if (item) item.color = color;
-    });
-  };
-
-  const remove = async () => {
-    if (!shown || !cat) return;
-    const used = categoryUsage(ctx, cat.name);
-    if (
-      used > 0 &&
-      !(await ask(
-        `Remove “${cat.name}”?`,
-        `${plural(used, "record")} use it and will keep it.`,
-        "Remove",
-      ))
-    ) {
-      return;
-    }
-    ctx.change((draft) => {
-      draft.settings.categories = draft.settings.categories.filter((x) => x.name !== shown);
-    });
-    onClose();
-  };
-
-  return (
-    <GlassDialog open={!!targetName && !!cat} onOpenChange={(open) => !open && onClose()}>
-      <GlassDialogContent {...PANE_GLASS} className={PANE_PLACE}>
-        <GlassDialogTitle>{cat?.name ?? ""}</GlassDialogTitle>
-        {cat && (
-          <SheetBody>
-            {/* Each choice is the category's own pill in that colour, the current one ringed. */}
-            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2 pt-1">
-              {COLOURS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={cat.color === c}
-                  aria-label={c}
-                  onClick={() => setColor(c)}
-                  className="grid h-11 max-w-full place-items-center rounded-full px-1.5 ring-current/60 aria-checked:ring-2"
-                >
-                  <Pill text={cat.name} colour={c} />
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => void remove()}
-              className="h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-red-600 dark:text-red-400"
-            >
-              Remove category
-            </button>
-            <Hint>Removing it keeps it on products and purchases that already carry it.</Hint>
-          </SheetBody>
-        )}
-        <GlassDialogFooter>
-          <GlassDialogClose variant="solid">Done</GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
-  );
-}
-
 function CategoriesPanel({ ctx, onPick }: { ctx: AppCtx; onPick: (name: string) => void }) {
   const list = ctx.data.settings.categories;
   const [name, setName] = useState("");
@@ -201,7 +115,7 @@ function CategoriesPanel({ ctx, onPick }: { ctx: AppCtx; onPick: (name: string) 
                   onClick={() => onPick(cat.name)}
                   className="flex min-h-11 w-full items-center justify-between gap-2 border-b border-black/5 py-1.5 text-left last:border-b-0 dark:border-white/10"
                 >
-                  <Pill text={cat.name} colour={cat.color} />
+                  <Pill colour={cat.color}>{cat.name}</Pill>
                   <span className="flex items-center gap-2 text-xs text-neutral-500 [&>svg]:size-4">
                     {used > 0 && <span>{used}</span>}
                     <ChevronIcon />
@@ -228,7 +142,7 @@ function CategoriesPanel({ ctx, onPick }: { ctx: AppCtx; onPick: (name: string) 
             setName(e.target.value);
             if (note) setNote("");
           }}
-          className={`${fieldClass} flex-1`}
+          className={`${FIELD} flex-1`}
         />
         <button type="submit" className="h-10 rounded-xl bg-current/8 px-4 text-sm font-medium">
           Add
@@ -285,6 +199,30 @@ export function SettingsView({ ctx, onBack }: { ctx: AppCtx; onBack?: () => void
   const [theme, setTheme] = useState<Theme>(currentTheme);
   const [editingCat, setEditingCat] = useState<string | null>(null);
   const storage = storageSummary(ctx);
+  const pickedCat = editingCat
+    ? ctx.data.settings.categories.find((x) => x.name === editingCat)
+    : undefined;
+
+  const removeCategory = async () => {
+    if (!pickedCat) return;
+    const used = categoryUsage(ctx, pickedCat.name);
+    if (
+      used > 0 &&
+      !(await ask(
+        `Remove “${pickedCat.name}”?`,
+        `${plural(used, "record")} use it and will keep it.`,
+        "Remove",
+      ))
+    ) {
+      return;
+    }
+    ctx.change((draft) => {
+      draft.settings.categories = draft.settings.categories.filter(
+        (x) => x.name !== pickedCat.name,
+      );
+    });
+    setEditingCat(null);
+  };
 
   const handleBackup = async () => {
     try {
@@ -326,8 +264,6 @@ export function SettingsView({ ctx, onBack }: { ctx: AppCtx; onBack?: () => void
   };
 
   const handleErase = async () => {
-    // The slide alone is one gesture from losing everything: ask once more. A throw springs the
-    // thumb back.
     const yes = await ask(
       "Erase everything?",
       "Every product, price, basket, purchase and setting on this device goes. You can’t undo this.",
@@ -343,7 +279,6 @@ export function SettingsView({ ctx, onBack }: { ctx: AppCtx; onBack?: () => void
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Settings has no band: a plain heading, with Back only outside Snaptic's minimal bar. */}
       <div className="mt-1 flex items-center gap-3 px-1">
         {onBack && (
           <GlassButton
@@ -401,13 +336,26 @@ export function SettingsView({ ctx, onBack }: { ctx: AppCtx; onBack?: () => void
             resetAfter={2500}
             onAction={() => ctx.refreshRates(true)}
           >
-            Refresh Rates
+            Refresh rates
           </GlassActionButton>
         </div>
       </Panel>
 
       <CategoriesPanel ctx={ctx} onPick={setEditingCat} />
-      <CategoryValueSheet ctx={ctx} targetName={editingCat} onClose={() => setEditingCat(null)} />
+      <ValueDialog
+        value={pickedCat ? { name: pickedCat.name, colour: pickedCat.color } : null}
+        noun="category"
+        note="Removing it keeps it on products and purchases that already carry it."
+        onColour={(color) => {
+          if (!pickedCat) return;
+          ctx.change((draft) => {
+            const item = draft.settings.categories.find((x) => x.name === pickedCat.name);
+            if (item) item.color = color;
+          });
+        }}
+        onRemove={() => void removeCategory()}
+        onClose={() => setEditingCat(null)}
+      />
 
       <Panel>
         <SectionTitle>Data</SectionTitle>
